@@ -369,7 +369,7 @@ public class FishOverlayService extends Service {
         statusHeaderTextView = new TextView(this);
         statusHeaderTextView.setText("Document prêt");
         statusHeaderTextView.setTextSize(14);
-        statusHeaderTextView.setTypeface(Typeface.create("sans-serif-medium", 0));
+        statusHeaderTextView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         statusHeaderTextView.setTextColor(Color.parseColor(palette.ink));
         statusHeaderTextView.setLayoutParams(new LinearLayout.LayoutParams(0, dp(40), 1));
         statusHeaderTextView.setGravity(Gravity.CENTER_VERTICAL);
