@@ -12,3 +12,8 @@ java -cp "$test_output" app.fishreadv2.ScanSessionTest
 
 
 java -cp "$test_output" app.fishreadv2.ReadingSessionTest
+java com.sun.tools.javac.Main -d "$test_output" \
+  "$project_root/app/src/main/java/app/fishreadv2/SpeechText.java" \
+  "$project_root/app/src/main/java/app/fishreadv2/SpeechQueue.java" \
+  "$project_root/tests/SpeechTest.java"
+java -cp "$test_output" app.fishreadv2.SpeechTest

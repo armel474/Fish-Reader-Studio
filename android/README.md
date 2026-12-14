@@ -1,4 +1,4 @@
-# FishReader Android — 1.4.0-dev
+# FishReader Android — 1.5.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La branche de travail est
@@ -52,11 +52,17 @@ zones OCR. Les grands éditeurs de document ne sont pas exclus par leur seul
 caractère éditable. L'OCR nécessite Android 11+, et un écran protégé peut refuser
 la capture.
 
-La synthèse utilise encore les voix françaises Android installées, à leur hauteur
-naturelle. Les quatre profils ne garantissent pas quatre voix distinctes. Aucun
-nouveau moteur neuronal ni gestionnaire de téléchargement de voix n'est intégré.
-La pause reprend au début de la phrase courante. Le défilement automatique, la
-lecture multilingue et le changement de nom/logo définitif restent à traiter.
+La liste des voix affiche les voix françaises signalées comme locales et installées
+par le moteur Android. Les noms de région numérotés sont accompagnés des identifiants
+du moteur. À qualité déclarée égale, le français canadien passe en premier.
+Les anciens profils sont remplacés par la première voix disponible. Comparer les voix
+avec le même extrait en mode avion. Le bouton de gestion ouvre les paramètres Android.
+Aucun modèle neuronal supplémentaire n'est livré.
+
+La phrase suivante est préparée pendant la lecture. La reprise utilise le dernier
+segment indiqué par le moteur, ou le début de la phrase sans indication de position.
+Un défilement sans suivi supprime le surlignage périmé et laisse jouer le texte chargé.
+Une sélection partagée par Android est indépendante du défilement.
 
 ## Compilation et vérification
 
@@ -73,7 +79,7 @@ APK : `android/app/build/outputs/apk/debug/app-debug.apk`.
 Le premier build télécharge Gradle, le plugin Android et les dépendances ML Kit.
 Le workflow `.github/workflows/android-debug.yml` exécute les tests, compile,
 lance lint et vérifie l'absence de permission INTERNET avant de conserver l'APK
-comme artefact pendant sept jours. Il réutilise une clé de développement via le
+comme artefact pendant trente jours. Il réutilise une clé de développement via le
 cache GitHub Actions ; une première installation signée autrement peut refuser
 la mise à jour. Ce mécanisme ne remplace pas une clé de signature de production.
 

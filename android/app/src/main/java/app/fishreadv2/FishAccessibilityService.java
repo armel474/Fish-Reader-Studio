@@ -33,7 +33,6 @@ public class FishAccessibilityService extends AccessibilityService {
     private static volatile String lastCapturedScreenText = "";
     private static volatile String lastCopiedOrSelectedText = "";
     private static volatile List<ScreenBlock> lastCapturedBlocks = new ArrayList<>();
-    private static final Pattern SENTENCE_SPLIT_PATTERN = Pattern.compile("(?<=[.!?…])\\s+");
     private static final Pattern SOCIAL_HEADER_PREFIX_PATTERN = Pattern.compile(
             "^(?:.{1,55}?\\b(?:Suivre|Follow|Sponsorisé|Suggested for you)\\b.{0,45}?(?:Public|Amis|Friends|\\b\\d+\\s*(?:h|min|j|sem|m|s|d)\\b)[\\s·•:\\-–—]*)+",
             Pattern.CASE_INSENSITIVE
@@ -552,26 +551,6 @@ public class FishAccessibilityService extends AccessibilityService {
     }
 
     public static List<String> splitIntoSentences(String paragraph) {
-        List<String> out = new ArrayList<>();
-        if (TextUtils.isEmpty(paragraph)) {
-            return out;
-        }
-        String normalized = paragraph.replaceAll("\\s+", " ").trim();
-        if (normalized.isEmpty()) {
-            return out;
-        }
-        String[] parts = SENTENCE_SPLIT_PATTERN.split(normalized);
-        for (String part : parts) {
-            String trimmed = part.trim();
-            if (trimmed.length() >= 2) {
-                out.add(trimmed);
-            }
-        }
-        if (out.isEmpty() && normalized.length() >= 2) {
-            out.add(normalized);
-        }
-        return out;
+        return SpeechText.split(paragraph);
     }
 }
-
-

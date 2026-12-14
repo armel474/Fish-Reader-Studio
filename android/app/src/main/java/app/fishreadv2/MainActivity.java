@@ -24,13 +24,8 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
     static boolean visible;
-    private TextView overlayPermStatusView;
-    private TextView accessibilityPermStatusView;
-    private TextView launchOverlayBtn;
     private EditText quickTextEdit;
-    private final TextView[] voiceCards = new TextView[FishVoiceEngine.VOICES.length];
     private FishVoiceEngine voiceEngine;
-    private TextView wpmValueView;
     private int selectedSection;
     private ReaderTheme palette;
     private String draftText;
@@ -38,7 +33,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        this.voiceEngine = new FishVoiceEngine(this);
+        setupEngine();
         selectedSection = savedInstanceState == null ? 0 : savedInstanceState.getInt("section", 0);
         draftText = savedInstanceState == null ? null : savedInstanceState.getString("draft");
         buildUi();
@@ -67,385 +62,254 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        refreshPermissionsUi();
+        if (returnedFromTts) {
+            returnedFromTts = false;
+            voiceEngine.shutdown();
+            setupEngine();
+            FishOverlayService.refreshEngineIfIdle();
+        }
+        if (selectedSection == 0) buildUi();
+        else { renderVoices(); updatePlayback(); }
     }
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         outState.putInt("section", selectedSection);
-        if (quickTextEdit != null) outState.putString("draft", quickTextEdit.getText().toString());
+        outState.putString("draft", quickTextEdit == null ? draftText : quickTextEdit.getText().toString());
         super.onSaveInstanceState(outState);
     }
 
-    private void buildUi() {
-        if (quickTextEdit != null) draftText = quickTextEdit.getText().toString();
-        palette = ReaderTheme.forId(getSharedPreferences("fish_reader_prefs", MODE_PRIVATE).getString("theme", "papier"));
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.parseColor(palette.paper));
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(18);
-        root.setPadding(pad, dp(24), pad, dp(32));
-        scroll.addView(root);
-
-        TextView badge = new TextView(this);
-        badge.setText("FISH READER ANDROID · " + BuildConfig.VERSION_NAME);
-        badge.setTextColor(Color.parseColor(palette.accent));
-        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.0f);
-        badge.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        root.addView(badge);
-
-        TextView title = new TextView(this);
-        title.setText(new String[]{"FishReader", "Voix et vitesse", "Réglages"}[selectedSection]);
-        title.setTextColor(Color.parseColor(palette.ink));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24.0f);
-        title.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        titleLp.topMargin = dp(4);
-        root.addView(title, titleLp);
-        LinearLayout navigation = new LinearLayout(this);
-        String[] destinations = {"Accueil", "Voix", "Réglages"};
-        for (int i = 0; i < destinations.length; i++) {
-            final int destination = i;
-            TextView tab = createActionRowButton(destinations[i], i == selectedSection, view -> {
-                selectedSection = destination;
-                buildUi();
-            });
-            tab.setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1));
-            tab.setGravity(Gravity.CENTER);
-            tab.setSelected(i == selectedSection);
-            navigation.addView(tab);
-        }
-        root.addView(navigation);
-
-        TextView subtitle = new TextView(this);
-        subtitle.setText(selectedSection == 0
-                ? "Votre lecteur personnel hors ligne. Ouvrez un document, scannez-le, puis choisissez un bloc à écouter. La bulle ouvre ensuite les commandes."
-                : selectedSection == 1 ? "Choisissez une voix française installée sur Android et réglez le débit. Aucun compte nécessaire."
-                : "Personnalisez la lecture, l’apparence et les autorisations. Les captures sont traitées sur le téléphone.");
-        subtitle.setTextColor(Color.parseColor(palette.muted));
-        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.0f);
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        subLp.topMargin = dp(6);
-        subLp.bottomMargin = dp(14);
-        root.addView(subtitle, subLp);
-
-        LinearLayout permCard = createCard();
-        this.overlayPermStatusView = createActionRowButton(
-                "1. Autoriser « Afficher par-dessus d’autres applis »",
-                false,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        MainActivity.this.requestOverlayPermission();
-                    }
-                }
-        );
-        permCard.addView(this.overlayPermStatusView);
-
-        this.accessibilityPermStatusView = createActionRowButton(
-                "2. Activer « Fish Reader — Lecture d’écran » (Accessibilité)",
-                false,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        MainActivity.this.openAccessibilitySettings();
-                    }
-                }
-        );
-        ((LinearLayout.LayoutParams) this.accessibilityPermStatusView.getLayoutParams()).topMargin = dp(8);
-        permCard.addView(this.accessibilityPermStatusView);
-
-        this.launchOverlayBtn = createActionRowButton(
-                "▶ Activer le petit rond flottant et aller à l’accueil",
-                true,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        MainActivity.this.startFloatingBubbleNow(true);
-                    }
-                }
-        );
-        ((LinearLayout.LayoutParams) this.launchOverlayBtn.getLayoutParams()).topMargin = dp(10);
-        permCard.addView(this.launchOverlayBtn);
-        overlayPermStatusView.setVisibility(selectedSection == 2 ? View.VISIBLE : View.GONE);
-        accessibilityPermStatusView.setVisibility(selectedSection == 2 ? View.VISIBLE : View.GONE);
-        launchOverlayBtn.setVisibility(selectedSection == 0 ? View.VISIBLE : View.GONE);
-        permCard.setVisibility(selectedSection == 1 ? View.GONE : View.VISIBLE);
-        root.addView(permCard);
-
-        android.widget.Switch rescanSwitch = new android.widget.Switch(this);
-        rescanSwitch.setText("Suivre mon défilement pendant une lecture");
-        rescanSwitch.setTextColor(Color.parseColor(palette.ink));
-        rescanSwitch.setChecked(getSharedPreferences("fish_reader_prefs", MODE_PRIVATE)
-                .getBoolean("scan_after_scroll", false));
-        rescanSwitch.setOnCheckedChangeListener((button, checked) ->
-                getSharedPreferences("fish_reader_prefs", MODE_PRIVATE).edit()
-                        .putBoolean("scan_after_scroll", checked).apply());
-        rescanSwitch.setVisibility(selectedSection == 2 ? View.VISIBLE : View.GONE);
-        root.addView(rescanSwitch);
-        TextView rescanHelp = new TextView(this);
-        rescanHelp.setText("Le suivi commence seulement après le choix d’un bloc et le lancement de sa lecture. Il reste dans la même fenêtre de document. Pause et Stop suspendent le suivi ; changer d’application ferme la session. Une autre fenêtre nécessite un nouveau scan.");
-        rescanHelp.setTextColor(Color.parseColor(palette.muted));
-        rescanHelp.setVisibility(selectedSection == 2 ? View.VISIBLE : View.GONE);
-        root.addView(rescanHelp);
-        if (selectedSection == 2) {
-            LinearLayout appearance = createCard();
-            TextView heading = new TextView(this);
-            heading.setText("Apparence"); heading.setTextColor(Color.parseColor(palette.ink));
-            heading.setTextSize(18); appearance.addView(heading);
-            String[] ids = {"papier", "sepia", "nuit"};
-            String[] labels = {"Papier", "Sépia", "Nuit"};
-            String current = getSharedPreferences("fish_reader_prefs", MODE_PRIVATE).getString("theme", "papier");
-            for (int i = 0; i < ids.length; i++) {
-                final String theme = ids[i];
-                appearance.addView(createActionRowButton(labels[i], theme.equals(current), view -> {
-                    getSharedPreferences("fish_reader_prefs", MODE_PRIVATE).edit().putString("theme", theme).apply();
-                    buildUi();
-                }));
-            }
-            root.addView(appearance);
-            TextView privacy = new TextView(this);
-            privacy.setText("Sans compte · sans synchronisation · aucun envoi de capture ou de texte. Le raccourci d’accessibilité Android est facultatif ; la bulle FishReader suffit pour lire.");
-            privacy.setTextColor(Color.parseColor(palette.muted));
-            privacy.setPadding(0, dp(16), 0, dp(16));
-            root.addView(privacy);
-        }
-
-        LinearLayout voiceCard = createCard();
-        ((LinearLayout.LayoutParams) voiceCard.getLayoutParams()).topMargin = dp(14);
-
-        TextView voiceTitle = new TextView(this);
-        voiceTitle.setText("Profils vocaux · voix françaises installées sur Android");
-        voiceTitle.setTextColor(Color.parseColor(palette.ink));
-        voiceTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.0f);
-        voiceTitle.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        voiceCard.addView(voiceTitle);
-
-        for (int i = 0; i < FishVoiceEngine.VOICES.length; i++) {
-            final FishVoiceEngine.VoiceSpec spec = FishVoiceEngine.VOICES[i];
-            TextView btn = createActionRowButton(
-                    spec.label + " — " + spec.subtitle,
-                    false,
-                    new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            MainActivity.this.voiceEngine.setSelectedVoiceById(spec.id);
-                            MainActivity.this.refreshVoiceSelectionUi();
-                            MainActivity.this.voiceEngine.speakText(
-                                    "Bonjour, je suis " + spec.label + ". Touchez un paragraphe sur votre écran pour démarrer la lecture."
-                            );
-                        }
-                    }
-            );
-            ((LinearLayout.LayoutParams) btn.getLayoutParams()).topMargin = dp(7);
-            this.voiceCards[i] = btn;
-            voiceCard.addView(btn);
-        }
-
-        this.wpmValueView = new TextView(this);
-        this.wpmValueView.setTextColor(Color.parseColor(palette.accent));
-        this.wpmValueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.0f);
-        this.wpmValueView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        LinearLayout.LayoutParams wpmLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        wpmLp.topMargin = dp(12);
-        voiceCard.addView(this.wpmValueView, wpmLp);
-
-        LinearLayout speedRow = new LinearLayout(this);
-        speedRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams speedRowLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        speedRowLp.topMargin = dp(6);
-        speedRow.setLayoutParams(speedRowLp);
-
-        float[] speeds = new float[]{0.85f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
-        for (int i = 0; i < speeds.length; i++) {
-            final float mult = speeds[i];
-            TextView chip = new TextView(this);
-            chip.setText(String.format(Locale.US, "%.2f×", mult).replace(".00", "").replace("0×", "×"));
-            chip.setGravity(Gravity.CENTER);
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.0f);
-            chip.setTypeface(Typeface.DEFAULT_BOLD);
-            chip.setPadding(dp(4), dp(8), dp(4), dp(8));
-            chip.setTextColor(Color.parseColor(palette.ink));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(Color.parseColor(palette.rule));
-            bg.setCornerRadius(dp(8));
-            chip.setBackground(bg);
-            LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-            if (i > 0) {
-                chipLp.leftMargin = dp(4);
-            }
-            chip.setLayoutParams(chipLp);
-            chip.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    MainActivity.this.voiceEngine.setSpeedMultiplier(mult);
-                    MainActivity.this.refreshVoiceSelectionUi();
-                }
-            });
-            speedRow.addView(chip);
-        }
-        voiceCard.addView(speedRow);
-        voiceCard.setVisibility(selectedSection == 1 ? View.VISIBLE : View.GONE);
-        root.addView(voiceCard);
-
-        LinearLayout testCard = createCard();
-        ((LinearLayout.LayoutParams) testCard.getLayoutParams()).topMargin = dp(14);
-
-        TextView testTitle = new TextView(this);
-        testTitle.setText("Tester une lecture rapide");
-        testTitle.setTextColor(Color.parseColor(palette.ink));
-        testTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.0f);
-        testTitle.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        testCard.addView(testTitle);
-
-        this.quickTextEdit = new EditText(this);
-        this.quickTextEdit.setText(
-                "Bienvenue dans FishReader. Choisissez un texte, prenez une pause et écoutez à votre rythme."
-        );
-        if (draftText != null) this.quickTextEdit.setText(draftText);
-        this.quickTextEdit.setTextColor(Color.parseColor(palette.ink));
-        this.quickTextEdit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.0f);
-        this.quickTextEdit.setMinLines(3);
-        testCard.addView(this.quickTextEdit);
-
-        TextView playSampleBtn = createActionRowButton(
-                "🔊 Écouter ce texte maintenant",
-                true,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        String text = MainActivity.this.quickTextEdit.getText().toString().trim();
-                        if (!TextUtils.isEmpty(text)) {
-                            MainActivity.this.voiceEngine.speakText(text);
-                        }
-                    }
-                }
-        );
-        ((LinearLayout.LayoutParams) playSampleBtn.getLayoutParams()).topMargin = dp(8);
-        testCard.addView(playSampleBtn);
-        testCard.setVisibility(selectedSection == 0 ? View.VISIBLE : View.GONE);
-        root.addView(testCard);
-
-        setContentView(scroll);
-        refreshVoiceSelectionUi();
-        refreshPermissionsUi();
-        refreshVoiceSelectionUi();
+    private TextView label(String value, int size, String color) {
+        TextView text = new TextView(this);
+        text.setText(value);
+        text.setTextSize(size);
+        text.setTextColor(Color.parseColor(color));
+        text.setLineSpacing(dp(2), 1f);
+        return text;
     }
 
-    private void refreshVoiceSelectionUi() {
-        String selectedId = this.voiceEngine.getSelectedVoice().id;
-        for (int i = 0; i < FishVoiceEngine.VOICES.length; i++) {
-            FishVoiceEngine.VoiceSpec spec = FishVoiceEngine.VOICES[i];
-            boolean active = spec.id.equals(selectedId);
-            styleRowButton(
-                    this.voiceCards[i],
-                    (active ? "✓ " : "○ ") + spec.label + " — " + spec.subtitle,
-                    active
-            );
-        }
-        float mult = this.voiceEngine.getSpeedMultiplier();
-        int wpm = this.voiceEngine.getCurrentWpm();
-        if (this.wpmValueView != null) {
-            this.wpmValueView.setText(
-                    "Débit actif : " + wpm + " mots/min (" + mult + "×) · Hauteur tonale naturelle verrouillée"
-            );
-        }
+    private GradientDrawable fill(String color, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(radius));
+        shape.setColor(Color.parseColor(color));
+        return shape;
     }
 
-    private LinearLayout createCard() {
+    private TextView action(String name, boolean primary, View.OnClickListener click) {
+        TextView button = label(name, 15, primary ? palette.onAccent : palette.accent);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setBackground(fill(primary ? palette.accent : palette.paper, 14));
+        button.setGravity(Gravity.CENTER);
+        button.setMinHeight(dp(48));
+        button.setPadding(dp(6), dp(8), dp(6), dp(8));
+        button.setOnClickListener(click);
+        return button;
+    }
+
+    private void stack(LinearLayout parent, View child, int gap) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(gap);
+        parent.addView(child, lp);
+    }
+
+    private void cell(LinearLayout row, View child) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        if (row.getChildCount() > 0) lp.leftMargin = dp(4);
+        row.addView(child, lp);
+    }
+
+    private LinearLayout card(LinearLayout parent, String title) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(14);
-        card.setPadding(pad, pad, pad, pad);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor(palette.surface));
-        bg.setCornerRadius(dp(14));
+        card.setPadding(dp(18), dp(18), dp(18), dp(18));
+        GradientDrawable bg = fill(palette.surface, 22);
         bg.setStroke(dp(1), Color.parseColor(palette.rule));
         card.setBackground(bg);
-        card.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
+        TextView heading = label(title, 22, palette.ink);
+        heading.setTypeface(Typeface.SERIF);
+        stack(card, heading, 0);
+        stack(parent, card, 16);
         return card;
     }
 
-    private TextView createActionRowButton(String label, boolean primary, View.OnClickListener listener) {
-        TextView btn = new TextView(this);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.0f);
-        btn.setTypeface(Typeface.DEFAULT_BOLD);
-        btn.setPadding(dp(14), dp(12), dp(14), dp(12));
-        btn.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
-        styleRowButton(btn, label, primary);
-        btn.setOnClickListener(listener);
-        return btn;
-    }
+    private LinearLayout voiceList;
+    private TextView sample, readButton, speedText;
+    private boolean returnedFromTts;
 
-    private void styleRowButton(TextView btn, String label, boolean primary) {
-        if (btn == null) {
-            return;
-        }
-        btn.setText(label);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(10));
-        if (primary) {
-            bg.setColor(Color.parseColor(palette.accent));
-            btn.setTextColor(Color.parseColor(palette.onAccent));
+    private void buildUi() {
+        if (quickTextEdit != null) draftText = quickTextEdit.getText().toString();
+        quickTextEdit = null;
+        sample = readButton = speedText = null;
+        voiceList = null;
+        android.content.SharedPreferences prefs = getSharedPreferences("fish_reader_prefs", MODE_PRIVATE);
+        String theme = prefs.getString("theme", "papier");
+        palette = ReaderTheme.forId(theme);
+        getWindow().setStatusBarColor(Color.parseColor(palette.paper));
+        getWindow().setNavigationBarColor(Color.parseColor(palette.surface));
+        getWindow().getDecorView().setSystemUiVisibility("nuit".equals(theme) ? 0 :
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(Color.parseColor(palette.paper));
+        ScrollView scroll = new ScrollView(this);
+        screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(28), dp(20), dp(24));
+        scroll.addView(root);
+        TextView eyebrow = label(selectedSection == 0 ? "LECTURE HORS LIGNE" : "FISH READER", 12, palette.accent);
+        eyebrow.setLetterSpacing(0.13f);
+        eyebrow.setTypeface(Typeface.DEFAULT_BOLD);
+        stack(root, eyebrow, 0);
+        String[] tabs = {"Accueil", "Voix", "Réglages"};
+        TextView title = label(selectedSection == 0 ? "Fish Reader" : tabs[selectedSection], 36, palette.ink);
+        title.setTypeface(Typeface.SERIF);
+        stack(root, title, 6);
+        if (selectedSection == 0) {
+            boolean overlay = Settings.canDrawOverlays(this);
+            boolean access = isAccessibilityServiceEnabled();
+            LinearLayout first = card(root, "Lire à l’écran");
+            stack(first, label(overlay && access
+                    ? "Ouvre ton document, touche la bulle puis le paragraphe où commencer."
+                    : "Deux autorisations permettent d’afficher la bulle et de repérer le texte à ta demande.", 16, palette.muted), 8);
+            if (!overlay) stack(first, action("Autoriser la bulle", true, v -> requestOverlayPermission()), 14);
+            if (!access) stack(first, action("Activer l’accessibilité", overlay, v -> openAccessibilitySettings()), 10);
+            if (overlay && access) {
+                stack(first, action("Afficher la bulle", true, v -> startFloatingBubbleNow(true)), 16);
+                stack(first, action("Masquer et arrêter", false, v -> {
+                    stopService(new Intent(this, FishOverlayService.class));
+                }), 8);
+            }
+            LinearLayout test = card(root, "Lire un extrait");
+            quickTextEdit = new EditText(this);
+            quickTextEdit.setText(draftText);
+            quickTextEdit.setHint("Colle ou écris ton texte ici…");
+            quickTextEdit.setHintTextColor(Color.parseColor(palette.muted));
+            quickTextEdit.setTextColor(Color.parseColor(palette.ink));
+            quickTextEdit.setTextSize(17);
+            quickTextEdit.setTypeface(Typeface.SERIF);
+            quickTextEdit.setBackground(fill(palette.paper, 12));
+            quickTextEdit.setPadding(dp(12),dp(12),dp(12),dp(12));
+            quickTextEdit.setMinLines(3);
+            quickTextEdit.setMaxLines(8);
+            quickTextEdit.setGravity(Gravity.TOP);
+            stack(test, quickTextEdit, 14);
+            readButton = action("Lire l’extrait", true, v -> {
+                if (voiceEngine.isPlaying()) voiceEngine.stopAndClear();
+                else if (quickTextEdit.getText().toString().trim().isEmpty()) quickTextEdit.setError("Ajoute du texte à lire.");
+                else voiceEngine.speakText(quickTextEdit.getText().toString());
+            });
+            stack(test, readButton, 12);
+        } else if (selectedSection == 1) {
+            LinearLayout speed = card(root, "Vitesse de lecture");
+            LinearLayout controls = new LinearLayout(this);
+            cell(controls, action("−", false, v -> adjust(-0.05f)));
+            speedText = label("", 19, palette.ink);
+            speedText.setGravity(Gravity.CENTER);
+            speedText.setMinHeight(dp(48));
+            cell(controls, speedText);
+            cell(controls, action("+", false, v -> adjust(0.05f)));
+            stack(speed, controls, 12);
+            sample = action("Écouter un exemple", true, v -> {
+                if (voiceEngine.isPlaying()) voiceEngine.stopAndClear();
+                else voiceEngine.speakText("Le jour se lève sur le fleuve. Au loin, un bateau glisse doucement sur l’eau.");
+            });
+            stack(speed, sample, 12);
+            LinearLayout voices = card(root, "Français hors ligne");
+            stack(voices, label("Choisis une voix du téléphone, puis écoute le même extrait pour comparer.", 15, palette.muted), 8);
+            stack(voices, action("Gérer les voix Android", false, v -> openSpeechSettings()), 12);
+            voiceList = new LinearLayout(this);
+            voiceList.setOrientation(LinearLayout.VERTICAL);
+            stack(voices, voiceList, 6);
+            renderVoices();
         } else {
-            bg.setColor(Color.parseColor(palette.paper));
-            bg.setStroke(dp(1), Color.parseColor(palette.rule));
-            btn.setTextColor(Color.parseColor(palette.ink));
+            LinearLayout appearance = card(root, "Apparence");
+            LinearLayout row = new LinearLayout(this);
+            for (String id : new String[]{"papier","sepia","nuit"}) {
+                String name = id.equals("papier") ? "Papier" : id.equals("sepia") ? "Sépia" : "Nuit";
+                cell(row, action(name, id.equals(theme), v -> {
+                    prefs.edit().putString("theme", id).apply();
+                    buildUi();
+                }));
+            }
+            stack(appearance, row, 14);
+            LinearLayout options = card(root, "Défilement");
+            android.widget.Switch follow = new android.widget.Switch(this);
+            follow.setText("Suivre ma lecture");
+            follow.setTextColor(Color.parseColor(palette.ink));
+            follow.setMinHeight(dp(48));
+            follow.setChecked(prefs.getBoolean("scan_after_scroll", false));
+            follow.setOnCheckedChangeListener((v, on) -> prefs.edit().putBoolean("scan_after_scroll", on).apply());
+            stack(options, follow, 8);
+            stack(options, label("Après le début de la lecture, fais défiler le document pour lire la suite. La pause désactive ce suivi jusqu’à la reprise.", 15, palette.muted), 4);
+            LinearLayout privacy = card(root, "Confidentialité");
+            stack(privacy, label("Fish Reader analyse l’écran sur cet appareil et utilise les voix locales d’Android. Aucun compte requis.", 15, palette.muted), 8);
+            stack(privacy, action("Accès à l’écran", false, v -> openAccessibilitySettings()), 12);
+            stack(root, label("Fish Reader  ·  " + BuildConfig.VERSION_NAME, 13, palette.muted), 20);
         }
-        btn.setBackground(bg);
+        LinearLayout nav = new LinearLayout(this);
+        nav.setPadding(dp(12), dp(10), dp(12), dp(10));
+        nav.setBackgroundColor(Color.parseColor(palette.surface));
+        for (int i = 0; i < tabs.length; i++) {
+            final int index = i;
+            TextView tab = action(tabs[i], i == selectedSection, v -> {
+                if (selectedSection == index) return;
+                voiceEngine.stopAndClear();
+                selectedSection = index;
+                buildUi();
+            });
+            tab.setSelected(i == selectedSection);
+            cell(nav, tab);
+        }
+        screen.addView(nav);
+        setContentView(screen);
+        updatePlayback();
     }
 
-    private void refreshPermissionsUi() {
-        boolean overlayOk = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
-        boolean accessOk = isAccessibilityServiceEnabled();
+    private void adjust(float step) {
+        voiceEngine.setSpeedMultiplier(Math.round((voiceEngine.getSpeedMultiplier() + step) * 100f) / 100f);
+    }
 
-        styleRowButton(
-                this.overlayPermStatusView,
-                overlayOk
-                        ? "✓ Étape 1 activée : Superposition par-dessus les autres applis"
-                        : "1. Autoriser « Afficher par-dessus d’autres applis » (Requis)",
-                overlayOk
-        );
-        styleRowButton(
-                this.accessibilityPermStatusView,
-                accessOk
-                        ? "✓ Étape 2 activée : Service de lecture d’écran Accessibilité"
-                        : "2. Activer « Fish Reader — Lecture d’écran » (Accessibilité)",
-                accessOk
-        );
-        styleRowButton(
-                this.launchOverlayBtn,
-                overlayOk
-                        ? "✓ Activer le petit rond flottant — Aller à l’écran d’accueil"
-                        : "▶ Activer le petit rond flottant par-dessus mes applis",
-                true
-        );
+    private void updatePlayback() {
+        if (sample != null) sample.setText(voiceEngine.isPlaying() ? "Arrêter l’exemple" : "Écouter un exemple");
+        if (readButton != null) readButton.setText(voiceEngine.isPlaying() ? "Arrêter" : "Lire l’extrait");
+        if (speedText != null) speedText.setText(String.format(Locale.FRANCE, "%.2f ×", voiceEngine.getSpeedMultiplier()));
+    }
 
-        if (overlayOk) {
-            Intent svc = new Intent(this, FishOverlayService.class);
-            svc.setAction(FishOverlayService.ACTION_START_OVERLAY);
-            startOverlayServiceCompat(svc);
+    private void renderVoices() {
+        if (voiceList == null) return;
+        voiceList.removeAllViews();
+        java.util.List<FishVoiceEngine.VoiceSpec> list = voiceEngine.voices();
+        if (list.isEmpty()) stack(voiceList, label(voiceEngine.ready()
+                ? "Aucune voix française locale. Ajoute le français dans le moteur vocal Android."
+                : "Recherche des voix…", 15, palette.muted), 10);
+        for (FishVoiceEngine.VoiceSpec spec : list) {
+            boolean active = spec.id.equals(voiceEngine.getSelectedVoice().id);
+            TextView choice = action((active ? "✓  " : "") + spec.label + "\n" + spec.id, active, v -> {
+                voiceEngine.setSelectedVoiceById(spec.id);
+                renderVoices();
+            });
+            choice.setSelected(active);
+            stack(voiceList, choice, 8);
         }
+    }
+
+    private void openSpeechSettings() {
+        returnedFromTts = true;
+        try { startActivity(new Intent("com.android.settings.TTS_SETTINGS")); }
+        catch (android.content.ActivityNotFoundException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+    }
+
+    private void setupEngine() {
+        voiceEngine = new FishVoiceEngine(this);
+        voiceEngine.onCatalogChanged(this::renderVoices);
+        voiceEngine.setListener(new FishVoiceEngine.PlaybackListener() {
+            @Override public void onPlaybackError(String message) {
+                Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+            }
+            @Override public void onStateChanged(boolean playing, boolean loading, int index, int total,
+                    String sentence, String voice, float speed, int paragraph) { updatePlayback(); }
+        });
     }
 
     private void requestOverlayPermission() {
@@ -502,7 +366,7 @@ public class MainActivity extends Activity {
         Intent svc = new Intent(this, FishOverlayService.class);
         svc.setAction(FishOverlayService.ACTION_START_OVERLAY);
         startOverlayServiceCompat(svc);
-        Toast.makeText(this, "Petit rond flottant Fish Reader activé !", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Bulle activée", Toast.LENGTH_SHORT).show();
         if (goHome) {
             Intent home = new Intent(Intent.ACTION_MAIN);
             home.addCategory(Intent.CATEGORY_HOME);
@@ -535,6 +399,7 @@ public class MainActivity extends Activity {
                 finish();
                 return;
             }
+            if (quickTextEdit == null) { selectedSection = 0; buildUi(); }
             if (this.quickTextEdit != null) {
                 this.quickTextEdit.setText(incomingText);
                 this.voiceEngine.speakText(incomingText);
