@@ -1031,7 +1031,7 @@ public class FishOverlayService extends Service {
         private float gestureStartX;
         private boolean choosing;
         private final Runnable held = () -> {
-            if (pressedBlock >= 0 && !swiped && currentUiState == UI_STATE_SCAN_SELECT
+            if (pressedBlock >= 0 && !this.swiped && currentUiState == UI_STATE_SCAN_SELECT
                     && screenCanvasView == this && isAttachedToWindow()) showSentences(pressedBlock);
         };
         private float gestureStartY;
