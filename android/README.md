@@ -156,7 +156,7 @@ simuler la latence de lecture du téléphone.
 - Miro complète Siwis et Tom. Modèle français de TigreGotico Lda,
   [OpenVoiceOS](https://huggingface.co/OpenVoiceOS/pipertts_fr-FR_miro),
   [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/).
-  Conversion Piper High FP16 distribuée via sherpa-onnx. Vérifier les droits
+  Conversion Piper High INT8 distribuée via sherpa-onnx. Vérifier les droits
   sur la conversion et les données avant toute diffusion à des tiers.
   Débit de base de Miro augmenté de 16 % pour compenser sa lenteur.
 - L’APK de test cible les téléphones ARM64. La version précédente de Tom et

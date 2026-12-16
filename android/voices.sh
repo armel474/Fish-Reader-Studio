@@ -19,7 +19,7 @@ pack() {
 }
 pack siwis 3909cff9b3cfd4820c66aa13bf554315c82e34899c161f0b446ece372bc4b5ec
 pack tom b158f884eb4231b8dddd372c3dc506949630c992a8e48ca692a90323e8bb4e09
-pack miro 343c3447b7a508d67f24a0c44cfc061a8667d4112b8377cd663ee1bf8ae84c16 high-fp16
+pack miro 301fc4b6a49f6feb466cb2e03e8f26e81060cc82675f7ef77b812fee36781911 high-int8
 python3 - <<'PY'
 from pathlib import Path
 from hashlib import sha256

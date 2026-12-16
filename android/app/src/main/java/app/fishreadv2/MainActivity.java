@@ -331,7 +331,7 @@ public class MainActivity extends Activity {
             choice.setSelected(active);
             stack(voiceList, choice, 8);
             if (spec.id.equals("piper-miro")) {
-                TextView credit = label("Miro · TigreGotico Lda / OpenVoiceOS · Piper High FP16 via sherpa-onnx\nhttps://huggingface.co/OpenVoiceOS/pipertts_fr-FR_miro\nCC BY-NC-ND 4.0 · https://creativecommons.org/licenses/by-nc-nd/4.0/", 12, palette.muted);
+                TextView credit = label("Miro · TigreGotico Lda / OpenVoiceOS · Piper High INT8 via sherpa-onnx\nhttps://huggingface.co/OpenVoiceOS/pipertts_fr-FR_miro\nCC BY-NC-ND 4.0 · https://creativecommons.org/licenses/by-nc-nd/4.0/", 12, palette.muted);
                 android.text.util.Linkify.addLinks(credit, android.text.util.Linkify.WEB_URLS);
                 credit.setLinkTextColor(Color.parseColor(palette.accent));
                 stack(voiceList, credit, 6);
