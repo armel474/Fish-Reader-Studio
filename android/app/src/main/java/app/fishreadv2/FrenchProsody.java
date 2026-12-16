@@ -10,10 +10,19 @@ final class FrenchProsody {
             "(?iu)^[«“\"\\s]*(kèsse|qui|quoi|quand|où|pourquoi|comment|combien|quel(?:le)?s?)\\b");
 
     static float rate(String voice, String text, float speed) {
-        return rate(text, speed) * ("tom".equals(voice) ? .96f : "miro".equals(voice) ? 1.16f : 1f);
+        return rate(text, speed) * ("tom".equals(voice) ? .96f : "miro".equals(voice) ? 1.04f : 1f);
     }
 
     static float[] render(String voice, float[] pcm, int hz, String text, int pause) {
+        // Bound model padding without removing the low-energy attack of a consonant.
+        int lo=0, hi=pcm.length;
+        while (lo<hi && Math.abs(pcm[lo])<.0005f) lo++;
+        while (hi>lo && Math.abs(pcm[hi-1])<.0005f) hi--;
+        if (lo<hi) {
+            int start=Math.max(0,lo-hz/20);
+            int end=pause==0 ? pcm.length : Math.min(pcm.length,hi+hz*Math.max(110,pause)/1000);
+            if (start>0 || end<pcm.length) pcm=Arrays.copyOfRange(pcm,start,end);
+        }
         if ("siwis".equals(voice) && text.startsWith("Kèsse")) {
             // Leave a short preroll for the initial plosive on a newly opened track.
             float[] body = shape(pcm,hz,text,pause);
@@ -23,13 +32,7 @@ final class FrenchProsody {
             return out;
         }
         if (!"tom".equals(voice)) return shape(pcm, hz, text, pause);
-        // Tom already inflects strongly. Keep its native pitch and avoid stacking
-        // leading silence on top of the preceding sentence's pause.
-        int first = 0;
-        while (first < pcm.length && Math.abs(pcm[first]) < .0005f) first++;
-        int trim = Math.max(0, first - hz / 20);
-        float[] body = trim == 0 || first == pcm.length ? pcm : Arrays.copyOfRange(pcm, trim, pcm.length);
-        return shape(body, hz, "", pause);
+        return shape(pcm,hz,"",pause);
     }
 
     static int pauseMs(String text, boolean paragraph, float speed) {

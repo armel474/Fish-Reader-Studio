@@ -76,6 +76,7 @@ final class ContinuousReading {
         enabled=pending=finished=ready=false;
     }
     boolean enabled() { return enabled; }
+    void invalidateCapture() { ready=false; }
     boolean pending() { return pending; }
     int token() { return epoch; }
     boolean waitingForPage() { return pending && finished; }

@@ -15,11 +15,33 @@ final class SpeechText {
     private static final Pattern SOFT_BREAK = Pattern.compile("[,;:](?=\\s)");
     static final int LIMIT = 320;
 
+    static String nativeSpan(String source,String visual) {
+        String full=source.replaceAll("\\s+"," ").trim();
+        String sample=visual.replaceAll("\\s+"," ").trim();
+        if (sample.length()<32 || full.length()<24 || full.length()>100000) return null;
+        StringBuilder compact=new StringBuilder();
+        int[] positions=new int[full.length()];
+        for (int i=0;i<full.length();i++) {
+            char c=full.charAt(i);
+            if (Character.isSpaceChar(c)) continue;
+            positions[compact.length()]=i;
+            compact.append(Character.toLowerCase(c));
+        }
+        String seen=sample.replaceAll("[\\s\\p{Z}]+","").toLowerCase(java.util.Locale.ROOT);
+        if (seen.length()<24) return null;
+        int a=compact.indexOf(seen);
+        if (a<0 || a!=compact.lastIndexOf(seen)) return null;
+        return full.substring(positions[a],positions[a+seen.length()-1]+1);
+    }
+
     static boolean continues(String left, String right) {
         left = left.trim();
         right = right.trim();
         if (left.isEmpty() || right.isEmpty() || LIST.matcher(right).find()) return false;
         if (left.endsWith(",") || left.endsWith(";")) return true;
+        if (left.endsWith(" ou") || left.endsWith(" et") || left.endsWith(" chez")
+                || left.endsWith(" de") || left.endsWith(" une") || left.endsWith(" un")
+                || left.endsWith(" à") || left.endsWith(" pour") || left.endsWith("Chez")) return true;
         if (!Character.isLowerCase(right.codePointAt(0))) return false;
         int last = left.codePointBefore(left.length());
         return Character.isLetterOrDigit(last) || last == '’' || last == '\'' || last == '-';
@@ -32,7 +54,7 @@ final class SpeechText {
     static List<String> paragraphs(String raw) {
         List<String> result = new ArrayList<>();
         boolean blank = true;
-        for (String line : raw.split("\\r?\\n")) {
+        for (String line : raw.replaceAll("\u00ad[ \\t]*\\r?\\n[ \\t]*", "").replace("\u00ad","").split("\\r?\\n")) {
             String text = line.trim();
             if (text.isEmpty()) { blank = true; continue; }
             int i = result.size()-1;

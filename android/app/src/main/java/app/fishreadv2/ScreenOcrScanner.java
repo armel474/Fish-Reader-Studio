@@ -84,7 +84,13 @@ final class ScreenOcrScanner {
                     .addOnSuccessListener(text -> {
                         if (closed) return;
                         List<FishAccessibilityService.ScreenBlock> blocks = new ArrayList<>();
+                        List<SentenceMap.Box> lines=new ArrayList<>();
                         for (Text.TextBlock block : text.getTextBlocks()) {
+                            for (Text.Line line:block.getLines()) {
+                                Rect r=line.getBoundingBox();
+                                if (r!=null && !r.isEmpty() && !overlapsControl(r,excluded))
+                                    lines.add(new SentenceMap.Box(SpokenText.clean(line.getText()),r.left,r.top,r.right,r.bottom));
+                            }
                             Rect bounds = block.getBoundingBox();
                             String content = FishAccessibilityService.cleanSocialHeaderPrefix(block.getText());
                             if (bounds != null && !bounds.isEmpty() && !overlapsControl(bounds, excluded)
@@ -99,6 +105,7 @@ final class ScreenOcrScanner {
                                 if (!found.sentences.isEmpty()) blocks.add(found);
                             }
                         }
+                        FishAccessibilityService.applyGrid(blocks,lines,service.getResources().getDisplayMetrics().density);
                         blocks.sort(Comparator.comparingInt((FishAccessibilityService.ScreenBlock b) -> b.bounds.top)
                                 .thenComparingInt(b -> b.bounds.left));
                         if (blocks.isEmpty()) callback.onFailure("Aucun texte lisible détecté sur cet écran.");

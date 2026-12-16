@@ -100,6 +100,7 @@ public class FishOverlayService extends Service {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ScanSession scanSession = new ScanSession();
     private final ReadingSession readingSession = new ReadingSession();
+    private TextView diagnosticText;
     private TextView voicePickerButton, speedPickerButton;
     private int dockX, dockY;
     private boolean selectionScrollRequested;
@@ -127,6 +128,7 @@ public class FishOverlayService extends Service {
             public void onSentenceCompleted(String sentence) {
                 readingSession.sentenceCompleted(sentence);
                 if (continuous.pending() && activeSentence==pageText.size()-1) {
+                    if (panelDeferred) { continuous.invalidateCapture(); prepared=null; }
                     if (continuous.audioEnded()) playPrepared();
                     return;
                 }
@@ -140,7 +142,7 @@ public class FishOverlayService extends Service {
                 }
                 if (handoff.needsBoundary()) {
                     voiceEngine.stopAndClear();
-                    if (handoff.finished()) beginScreenScan(true);
+                    if (handoff.finished()) consumeFollow();
                 }
             }
 
@@ -427,7 +429,7 @@ public class FishOverlayService extends Service {
         playPauseConfigBtn.getBackground().setTint(Color.parseColor(palette.accent));
         transport.addView(playPauseConfigBtn);
         transport.addView(compactButton("⏭", "Phrase suivante", () -> voiceEngine.nextSentence()));
-        transport.addView(compactButton("■", "Arrêter la lecture", this::stopPlaybackKeepDocument));
+
         panel.addView(transport);
 
         LinearLayout options = new LinearLayout(this);
@@ -466,6 +468,35 @@ public class FishOverlayService extends Service {
         actions.addView(compactButton("Nouveau scan", "Scanner un nouveau document", () -> beginScreenScan(false)));
         actions.addView(compactButton("Texte copié", "Lire le texte copié", this::readCopiedOrSelectedTextWithFocus));
         panel.addView(actions);
+        LinearLayout finish = new LinearLayout(this);
+        finish.addView(compactButton("■   Terminer la session", "Terminer la session", this::endSession));
+        panel.addView(finish);
+        if (BuildConfig.DEBUG) {
+            TextView detail=new TextView(this);
+            detail.setTextColor(Color.parseColor(palette.ink));
+            detail.setTextSize(13);
+            detail.setPadding(dp(8),dp(4),dp(8),dp(4));
+            detail.setMaxLines(8);
+            detail.setVerticalScrollBarEnabled(true);
+            detail.setMovementMethod(android.text.method.ScrollingMovementMethod.getInstance());
+            detail.setVisibility(View.GONE);
+            TextView inspect=compactButton("Comparer le texte", "Comparer la phrase et la prononciation", () -> {
+                if (detail.getVisibility()==View.VISIBLE) {
+                    detail.setText("");
+                    detail.setVisibility(View.GONE);
+                } else {
+                    detail.setText(voiceEngine.diagnostic());
+                    detail.scrollTo(0,0);
+                    detail.setVisibility(View.VISIBLE);
+                }
+                positionFloatingWindow();
+            });
+            LinearLayout tools=new LinearLayout(this);
+            tools.addView(inspect);
+            panel.addView(tools);
+            panel.addView(detail);
+            diagnosticText=detail;
+        }
         refreshCompactPickers();
         return panel;
     }
@@ -516,7 +547,7 @@ public class FishOverlayService extends Service {
             continuous.audioEnded();
             schedulePage(token);
             mainHandler.postDelayed(() -> {
-                if(continuous.current(token) && prepared==null) failTurn();
+                if(continuous.current(token) && prepared==null && !panelDeferred) failTurn();
             },9000);
             updateUiFromEngine(false,false,0,0,"","",1,-1);
             return;
@@ -569,6 +600,10 @@ public class FishOverlayService extends Service {
             configPanelView = buildConfigPanelView();
             rootContainer.addView(configPanelView);
         }
+        if (diagnosticText!=null) {
+            diagnosticText.setText("");
+            diagnosticText.setVisibility(View.GONE);
+        }
         currentUiState = state;
         if (idleCircleView == null || verticalPillView == null || configPanelView == null) return;
         idleCircleView.setVisibility(state == UI_STATE_IDLE_CIRCLE ? View.VISIBLE : View.GONE);
@@ -619,6 +654,7 @@ public class FishOverlayService extends Service {
 
     private void cancelTurn() {
         continuous.cancel();
+        panelDeferred=false;
         captureRevision++;
         prepared=null;
         nextPageId="";
@@ -696,6 +732,7 @@ public class FishOverlayService extends Service {
                 prepared.add(new FishAccessibilityService.ScreenBlock(
                         android.text.TextUtils.join(" ",rest),new Rect(),rest));
                 terminalPage=true;
+                voiceEngine.prepareNext(prepared);
                 continuous.captured(token);
                 return;
             }
@@ -705,7 +742,7 @@ public class FishOverlayService extends Service {
         }
         schedulePage(token);
         mainHandler.postDelayed(() -> {
-            if(continuous.current(token) && prepared==null) failTurn();
+            if(continuous.current(token) && prepared==null && !panelDeferred) failTurn();
         },9000);
     }
 
@@ -726,7 +763,17 @@ public class FishOverlayService extends Service {
                     List<String> flat=flatten(blocks);
                     String nextId=signature(flat);
                     ContinuousReading.Cut cut=ContinuousReading.continuation(pageText,flat);
-                    if(cut==null || continuous.seen(nextId)) { failTurn(); return; }
+                    if(cut==null || continuous.seen(nextId)) {
+                        boolean waiting=continuous.waitingForPage();
+                        failTurn();
+                        if (waiting) offerSelection(blocks);
+                        else if (voiceEngine.isPlaying()) {
+                            handoff.moved(true);
+                            followResult=blocks;
+                            handoff.settled();
+                        }
+                        return;
+                    }
                     int anchorIndex=cut.sentence-(cut.offset==0 ? 1 : 0);
                     int anchorY=0;
                     for(FishAccessibilityService.ScreenBlock b:blocks) {
@@ -738,6 +785,7 @@ public class FishOverlayService extends Service {
                             || svc.endMarkerBelow(anchorY)<=tail.get(0).bounds.top) { failTurn(); return; }
                     prepared=tail;
                     nextPageId=nextId;
+                    voiceEngine.prepareNext(prepared);
                     if(continuous.captured(token)) playPrepared();
                 }
             });
@@ -772,6 +820,7 @@ public class FishOverlayService extends Service {
         cancelTurn();
         pausedBetweenPages=false;
         handoff.cancel();
+        followResult=null;
         selectionScrollRequested = false;
         scanSession.cancel();
         if (pendingScrollScan != null) mainHandler.removeCallbacks(pendingScrollScan);
@@ -795,12 +844,14 @@ public class FishOverlayService extends Service {
             return;
         }
         if (!continuation) stopReadingAndResetToCircle();
-        else { cancelCapture(); voiceEngine.pause(); detachScreenCanvasOverlay(); }
+        else detachScreenCanvasOverlay();
         sourcePackage = svc.getForegroundPackage();
         final String expectedPackage = sourcePackage;
         final long token = scanSession.begin();
-        switchUiState(UI_STATE_SCAN_SELECT);
-        if (rootContainer != null) rootContainer.setVisibility(View.GONE);
+        if (!continuation) {
+            switchUiState(UI_STATE_SCAN_SELECT);
+            if (rootContainer != null) rootContainer.setVisibility(View.GONE);
+        }
         if (!continuation) Toast.makeText(this, "Analyse du texte à l’écran…", Toast.LENGTH_SHORT).show();
         mainHandler.postDelayed(() -> {
             if (destroyed || !scanSession.isCurrent(token)) return;
@@ -818,23 +869,19 @@ public class FishOverlayService extends Service {
                             showScanFailure("Le document a changé. Relancez le scan sur le texte souhaité."); return;
                         }
                         if (blocks.isEmpty()) { showScanFailure("Aucun texte lisible détecté."); return; }
-                        List<FishAccessibilityService.ScreenBlock> selectedBlocks = blocks;
                         if (continuation) {
-                            boolean follow = mode()!=ContinuousReading.SCREEN;
-                            if (!readingSession.follows(expectedScope, follow)) { collapseCommands(); return; }
-                            selectedBlocks = unreadBlocks(blocks);
-                        } else readingSession.load(expectedScope);
-                        currentBlocks = new ArrayList<>(selectedBlocks);
-                        indexScan(expectedScope);
-                        activeParagraphIndex = -1;
-                        if (continuation) {
-                            if (currentBlocks.isEmpty()) { collapseCommands(); return; }
-                            attachInteractiveScanCanvas();
-                            playBlocksFromParagraph(0);
-                        } else {
-                            switchUiState(UI_STATE_SCAN_SELECT);
-                            attachInteractiveScanCanvas();
+                            if (!readingSession.follows(expectedScope,mode()!=ContinuousReading.SCREEN)) return;
+                            followResult=blocks;
+                            if (handoff.settled()) consumeFollow();
+                            else {
+                                ContinuousReading.Cut cut=readingSession.afterCurrent(flatten(blocks),voiceEngine.currentText());
+                                if (cut!=null) voiceEngine.prepareNext(sliceBlocks(blocks,cut.sentence,cut.offset));
+                            }
+                            return;
                         }
+                        scanScope=expectedScope;
+                        readingSession.load(expectedScope);
+                        offerSelection(blocks);
                         if (!screenCanvasAttached) showScanFailure("Vérifiez l’autorisation de superposition.");
                     });
                 }
@@ -852,12 +899,32 @@ public class FishOverlayService extends Service {
         }, 10000L);
     }
 
-    private List<FishAccessibilityService.ScreenBlock> unreadBlocks(List<FishAccessibilityService.ScreenBlock> blocks) {
-        List<String> flat = new ArrayList<>();
-        for (FishAccessibilityService.ScreenBlock block : blocks) flat.addAll(block.sentences);
-        int skip = readingSession.firstUnread(flat);
-        int trim = skip == 0 && !flat.isEmpty() ? readingSession.prefixLength(flat.get(skip)) : 0;
-        return sliceBlocks(blocks,skip,trim);
+    private List<FishAccessibilityService.ScreenBlock> followResult;
+
+    private void offerSelection(List<FishAccessibilityService.ScreenBlock> blocks) {
+        currentBlocks=new ArrayList<>(blocks);
+        indexScan(scanScope);
+        activeParagraphIndex=-1;
+        switchUiState(UI_STATE_SCAN_SELECT);
+        attachInteractiveScanCanvas();
+    }
+
+    private void consumeFollow() {
+        FishAccessibilityService svc=FishAccessibilityService.getInstance();
+        List<FishAccessibilityService.ScreenBlock> blocks=followResult;
+        followResult=null;
+        if (blocks==null || svc==null || svc.systemPanelVisible()
+                || !readingSession.follows(svc.getDocumentScope(),mode()!=ContinuousReading.SCREEN)) return;
+        ContinuousReading.Cut cut=readingSession.afterCurrent(flatten(blocks),"");
+        if (cut==null || ContinuousReading.boundary(flatten(blocks).get(cut.sentence))) {
+            readingSession.pause();
+            offerSelection(blocks);
+            return;
+        }
+        currentBlocks=sliceBlocks(blocks,cut.sentence,cut.offset);
+        indexScan(scanScope);
+        attachInteractiveScanCanvas();
+        playBlocksFromParagraph(0);
     }
 
     private List<FishAccessibilityService.ScreenBlock> sliceBlocks(List<FishAccessibilityService.ScreenBlock> blocks,int skip,int trim) {
@@ -891,9 +958,15 @@ public class FishOverlayService extends Service {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
+    private boolean panelDeferred;
+
     private void suspendCaptureForPanel() {
         boolean capturing = scanSession.isPending() || selectionScrollRequested;
-        if (continuous.pending()) failTurn();
+        if (continuous.pending()) {
+            panelDeferred=true;
+            captureRevision++;
+            if (settlePage!=null) mainHandler.removeCallbacks(settlePage);
+        }
         if(!capturing && !handoff.needsBoundary() && pendingScrollScan==null) return;
         cancelCapture();
         if (capturing) collapseCommands();
@@ -914,11 +987,18 @@ public class FishOverlayService extends Service {
                 || !sourcePackage.isEmpty() && !foreground.isEmpty() && !sourcePackage.equals(foreground)) {
             stopReadingAndResetToCircle(); return;
         }
+        if (panelDeferred && continuous.pending() && validPage(svc)) {
+            panelDeferred=false;
+            if (prepared==null) schedulePage(continuous.token());
+            else if (continuous.waitingForPage()) playPrepared();
+            return;
+        }
         if (!scrolled || !foreground.equals(packageName) || sourcePackage.isEmpty()) return;
         if (selectionScrollRequested) { scheduleSelectionRefresh(); return; }
         if (continuous.pending() && movedPage) {
-            if (prepared==null) schedulePage(continuous.token());
-            else failTurn();
+            prepared=null;
+            continuous.invalidateCapture();
+            schedulePage(continuous.token());
             return;
         }
         resetRun();
@@ -941,7 +1021,7 @@ public class FishOverlayService extends Service {
         collapseCommands();
         pendingScrollScan = () -> {
             pendingScrollScan = null;
-            if (handoff.settled()) beginScreenScan(true);
+            beginScreenScan(true);
         };
         mainHandler.postDelayed(pendingScrollScan, 420L);
     }
@@ -1039,18 +1119,17 @@ public class FishOverlayService extends Service {
         this.voiceEngine.speakBlocksFromParagraph(this.currentBlocks, safeIdx, sentence);
     }
 
-    private void stopPlaybackKeepDocument() {
-        cancelCapture();
-        readingSession.pause();
-        if(movedPage) currentBlocks.clear();
-        resetRun();
-        voiceEngine.stopAndClear();
-        activeParagraphIndex = -1;
-        detachScreenCanvasOverlay();
-        collapseCommands();
+    private void endSession() {
+        bookmark.clear();
+        FishAccessibilityService.forgetSession();
+        stopReadingAndResetToCircle();
     }
 
     private void stopReadingAndResetToCircle() {
+        cancelCapture();
+        voiceEngine.discardPrepared();
+        scanScope="";
+        activeSentence=-1;
         resetRun();
         handoff.cancel();
         readingSession.clear();
@@ -1626,6 +1705,7 @@ public class FishOverlayService extends Service {
         }
         detachScreenCanvasOverlay();
         if (this.voiceEngine != null) {
+            this.voiceEngine.discardPrepared();
             this.voiceEngine.shutdown();
         }
         if (this.rootContainer != null && this.windowManager != null) {

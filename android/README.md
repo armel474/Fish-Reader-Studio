@@ -1,4 +1,4 @@
-# FishReader Android — 1.11.2-dev
+# FishReader Android — 1.12.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -15,20 +15,22 @@ Dans Réglages, Taille de la bulle ajuste le bouton au repos de 28 à 56 dp. La 
   Sans piste chargée, le bouton du haut ouvre également les commandes. Le panneau
   propose lecture/pause, arrêt, sauts de phrase, sélection d'un autre bloc,
   voix, vitesse, nouveau scan et texte copié. Toucher à l'extérieur le replie.
-- Pause suspend la lecture. Stop arrête l'audio et le suivi mais garde le
-  document disponible dans les commandes. Nouveau scan remplace le document.
+- Pause suspend la lecture. Terminer la session efface la position, la file audio et le document. Nouveau scan remplace le document.
 - Le panneau se place dans les limites de l'écran sans modifier l'ancrage
   mémorisé de la petite bulle. Ses boutons ont une hauteur minimale de 44 dp.
 - Un geste vertical dans la sélection tente un défilement du contenu via
   l'accessibilité, puis actualise les blocs. Si l'application ne propose pas
   cette action, fermer la sélection, défiler puis relancer le scan.
 
+- Dans la version de test, ouvrir les commandes puis Comparer le texte pour consulter la phrase captée et sa préparation vocale. Le panneau efface cet aperçu à la fermeture.
+- Les voix intégrées utilisent une piste en continu et préparent jusqu’à trois phrases supplémentaires. Les grilles courtes et alignées se lisent par ligne avec les en-têtes identifiés.
+
 ## Suivi du défilement
 
 Réglages → Défilement conserve le choix précédent par défaut.
 
 - Écran visible lit le scan sans défilement.
-- Suivi manuel attend ton geste et reprend après stabilisation du texte.
+- Suivi manuel analyse la page pendant la fin de la phrase. En cas de correspondance ambiguë, toucher la suite dans la sélection.
 - Lecture continue prépare la suite à la dernière phrase. Si un bloc
   accessible contient la suite, le lecteur la lit directement. Sinon, il
   demande un défilement vertical à Android et recherche au moins trois mots

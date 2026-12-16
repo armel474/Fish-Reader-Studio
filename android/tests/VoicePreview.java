@@ -9,15 +9,13 @@ public class VoicePreview {
     public static void main(String[] args) throws Exception {
         String voice = args[0];
         if (args.length == 1) {
-            List<String> sentences = SpeechText.split("Qu’est-ce qu’une agence tout inclus ? Est-ce que ChatGPT peut recommander mon entreprise ? Une PME a besoin de quatre pièces qui travaillent ensemble. Le SEO local et les assistants IA.");
-            for (int i=0; i<sentences.size(); i++) {
-                String original = sentences.get(i);
-                String s = FrenchPronunciation.speak(original,voice.equals("siwis"));
-                boolean last = i == sentences.size()-1;
-                System.out.println("before|" + FrenchProsody.rate(voice,original,1) + "|" +
-                        (last ? 0 : FrenchProsody.pauseMs(original,false,1)) + "|" + original);
-                System.out.println("new|" + FrenchProsody.rate(voice,s,1) + "|" +
-                        (last ? 0 : FrenchProsody.pauseMs(s,false,1)) + "|" + s);
+            List<String> sentences = SpeechText.split("Le meilleur choix si vous savez exactement ce que vous voulez et que vous écrivez vos textes vous-même. Le prix est souvent le plus bas. Chez DigiHunt, une PME paie 4 500 $ ou 9 500 $ avant taxes. Qu’est-ce que ChatGPT ?");
+            for (float speed : new float[]{1f,1.25f}) {
+                for (int i=0; i<sentences.size(); i++) {
+                    String s = FrenchPronunciation.speak(sentences.get(i),voice.equals("siwis"));
+                    System.out.println((speed==1f?"1x":"125x")+"|" + FrenchProsody.rate(voice,s,speed) + "|" +
+                            (i==sentences.size()-1 ? 0 : FrenchProsody.pauseMs(s,false,speed)) + "|" + s);
+                }
             }
             return;
         }

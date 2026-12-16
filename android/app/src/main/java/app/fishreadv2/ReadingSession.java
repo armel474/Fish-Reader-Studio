@@ -43,6 +43,12 @@ final class ReadingSession {
         if (recent.size() > 64) recent.remove(0);
     }
 
+    ContinuousReading.Cut afterCurrent(List<String> visible,String inFlight) {
+        List<String> history=new ArrayList<>(recent);
+        if (!inFlight.isEmpty()) history.add(inFlight);
+        return ContinuousReading.continuation(history,visible);
+    }
+
     /** Only skip a contiguous overlap ending at the latest completed sentence. */
     int firstUnread(List<String> visible) {
         int n = recent.size();

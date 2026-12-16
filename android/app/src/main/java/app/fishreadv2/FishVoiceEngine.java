@@ -137,7 +137,7 @@ public class FishVoiceEngine {
             }
             @Override public void onError(String id) {
                 mainHandler.post(() -> {
-                    if (isPlaying && (queue.accepts(id) || queue.id(currentIndex + 1).equals(id)))
+                    if (isPlaying && queue.id(index).equals(id) && index>=currentIndex)
                         failPlayback("Lecture impossible avec cette voix. Essayez une autre voix hors ligne.");
                 });
             }
@@ -217,6 +217,13 @@ public class FishVoiceEngine {
     public boolean isPlaying() {
         return this.isPlaying;
     }
+
+    String diagnostic() {
+        if (currentIndex>=sentences.length) return "Aucune phrase en cours.";
+        return "Phrase captée\n"+currentText()+"\n\nEnvoyé à "+selectedVoice.label+"\n"+spoken(currentIndex);
+    }
+
+    String currentText() { return currentIndex<sentences.length ? sentences[currentIndex] : ""; }
 
     public int getCurrentIndex() {
         return this.currentIndex;
@@ -452,7 +459,7 @@ public class FishVoiceEngine {
         if (syncLockedVoiceFromPrefs().neural() && (systemTtsReady || preferred.isEmpty()
                 || preferred.startsWith("piper-") || SystemClock.uptimeMillis() >= deadline)) {
             enqueue(currentIndex, true);
-            enqueue(currentIndex + 1, false);
+            for (int i=1;i<=3;i++) enqueue(currentIndex+i,false);
             return;
         }
         if (!systemTtsReady) {
@@ -475,6 +482,17 @@ public class FishVoiceEngine {
         }
     }
 
+    void prepareNext(List<FishAccessibilityService.ScreenBlock> blocks) {
+        if (!selectedVoice.neural() || !isPlaying || blocks.isEmpty()) return;
+        List<String> first=blocks.get(0).sentences;
+        if (first.isEmpty()) return;
+        String text=FrenchPronunciation.speak(SpokenText.clean(first.get(0)), "piper-siwis".equals(selectedVoice.id));
+        narrator.submit(selectedVoice.id.substring(6),text,speedMultiplier,first.size()==1 && blocks.size()>1,
+                first.size()==1 && blocks.size()==1,null,null,null);
+    }
+
+    void discardPrepared() { narrator.discardWarm(); }
+
     private String spoken(int index) {
         return FrenchPronunciation.speak(sentences[index],"piper-siwis".equals(selectedVoice.id));
     }
@@ -486,8 +504,9 @@ public class FishVoiceEngine {
         if (!isPlaying || !queue.accepts(id)) return;
         queue.advance();
         if (++currentIndex == sentences.length) { stopAndClear(); return; }
+        isLoading=selectedVoice.neural();
         notifyState();
-        enqueue(currentIndex + 1, false);
+        enqueue(currentIndex + (selectedVoice.neural()?3:1), false);
     }
 
     private void enqueue(int index, boolean first) {
@@ -501,7 +520,7 @@ public class FishVoiceEngine {
             narrator.submit(selectedVoice.id.substring(6), text, speedMultiplier, paragraph, last, () -> {
                 if (isPlaying && queue.accepts(id)) { isLoading = false; notifyState(); }
             }, () -> completed(id), () -> {
-                if (isPlaying && (queue.accepts(id) || queue.id(currentIndex + 1).equals(id)))
+                if (isPlaying && queue.id(index).equals(id) && index>=currentIndex)
                     failPlayback("Voix intégrée indisponible. Vérifie le stockage ou choisis une voix Android.");
             });
             return;

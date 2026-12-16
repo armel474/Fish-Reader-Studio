@@ -6,6 +6,7 @@ trap 'rm -rf "$test_output"' EXIT HUP INT TERM
 java com.sun.tools.javac.Main -d "$test_output" \
   "$project_root/app/src/main/java/app/fishreadv2/ScanSession.java" \
   "$project_root/tests/ScanSessionTest.java" \
+  "$project_root/app/src/main/java/app/fishreadv2/ContinuousReading.java" \
   "$project_root/app/src/main/java/app/fishreadv2/ReadingSession.java" \
   "$project_root/tests/ReadingSessionTest.java"
 java -cp "$test_output" app.fishreadv2.ScanSessionTest
@@ -48,3 +49,7 @@ java com.sun.tools.javac.Main -d "$test_output" \
   "$project_root/app/src/main/java/app/fishreadv2/FrenchPronunciation.java" \
   "$project_root/tests/PronunciationTest.java"
 java -cp "$test_output" app.fishreadv2.PronunciationTest
+java com.sun.tools.javac.Main -cp "$test_output" -d "$test_output" \
+  "$project_root/app/src/main/java/app/fishreadv2/ReadingGrid.java" \
+  "$project_root/tests/Release112Test.java"
+java -cp "$test_output" app.fishreadv2.Release112Test

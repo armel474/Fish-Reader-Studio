@@ -67,6 +67,12 @@ public class FishAccessibilityService extends AccessibilityService {
         return lastCapturedScreenText;
     }
 
+    static void forgetSession() {
+        lastCapturedScreenText="";
+        lastCopiedOrSelectedText="";
+        lastCapturedBlocks=new ArrayList<>();
+    }
+
     public static String getLastCopiedOrSelectedText() {
         return lastCopiedOrSelectedText;
     }
@@ -473,6 +479,43 @@ public class FishAccessibilityService extends AccessibilityService {
     }
 
     /** Called only after FishReader's own windows have been hidden. */
+    static void applyGrid(List<ScreenBlock> blocks,List<SentenceMap.Box> lines,float density) {
+        List<ReadingGrid.Row> rows=ReadingGrid.detect(lines,density);
+        if (rows.isEmpty()) return;
+        // Never remove a paragraph extending outside the detected grid.
+        Rect grid=new Rect();
+        for (ReadingGrid.Row row:rows) grid.union(row.left,row.top,row.right,row.bottom);
+        grid.inset(-Math.round(4*density),-Math.round(4*density));
+        for (ScreenBlock b:blocks) if (Rect.intersects(grid,b.bounds) && !grid.contains(b.bounds)) return;
+        for (ReadingGrid.Row row:rows) {
+            Rect bounds=new Rect(row.left,row.top,row.right,row.bottom);
+            blocks.removeIf(b->Rect.intersects(bounds,b.bounds));
+        }
+        for (ReadingGrid.Row row:rows)
+            blocks.add(new ScreenBlock(row.text,new Rect(row.left,row.top,row.right,row.bottom),SpeechText.split(row.text)));
+    }
+
+    // Reuse exact native spelling inside the visible OCR span of a large editor node.
+    // Two unique context anchors keep off-screen content out of the selection.
+    private static void recoverNative(List<ScreenBlock> visual,List<ScreenBlock> nativeBlocks) {
+        for (int i=0;i<visual.size();i++) {
+            ScreenBlock v=visual.get(i);
+            String chosen=null;
+            for (ScreenBlock b:nativeBlocks) {
+                if (!Rect.intersects(v.bounds,b.bounds)) continue;
+                String match=SpeechText.nativeSpan(b.text,v.text);
+                if (match==null) continue;
+                if (chosen!=null && !chosen.equals(match)) { chosen=null; break; }
+                chosen=match;
+            }
+            if (chosen!=null) {
+                ScreenBlock fixed=new ScreenBlock(chosen,v.bounds,SpeechText.split(chosen));
+                fixed.words.addAll(v.words);
+                visual.set(i,fixed);
+            }
+        }
+    }
+
     public void captureScreen(CaptureCallback callback) {
         if (systemPanelVisible() || ReaderNavigation.systemPanel(getForegroundPackage())) {
             callback.onFailure("Ferme le volet système avant de scanner.");
@@ -519,7 +562,13 @@ public class FishAccessibilityService extends AccessibilityService {
         }
         if (ocrScanner == null) ocrScanner = new ScreenOcrScanner(this);
         // No fallback to a previous document when OCR fails.
-        ocrScanner.capture(callback);
+        ocrScanner.capture(new CaptureCallback() {
+            public void onCaptured(List<ScreenBlock> visible) {
+                recoverNative(visible,blocks);
+                callback.onCaptured(visible);
+            }
+            public void onFailure(String message) { callback.onFailure(message); }
+        });
     }
 
     private static class RawNodeBlock {
@@ -593,7 +642,7 @@ public class FishAccessibilityService extends AccessibilityService {
             }
             if (candidate != null && validBounds) {
                 String cleaned = cleanSocialHeaderPrefix(candidate);
-                if (!isUiNoiseBlock(cleaned)) {
+                if (!cleaned.isEmpty()) {
                     out.add(new RawNodeBlock(cleaned, bounds));
                 }
             }
@@ -622,7 +671,7 @@ public class FishAccessibilityService extends AccessibilityService {
         for (int i = 0; i < rawNodes.size(); i++) {
             RawNodeBlock candidate = rawNodes.get(i);
             String normCand = normalizeForDedup(candidate.text);
-            if (normCand.length() < 8 && !FrenchPronunciation.standalone(candidate.text)) {
+            if (isUiNoiseBlock(candidate.text)) {
                 continue;
             }
             boolean handled = false;
@@ -656,6 +705,14 @@ public class FishAccessibilityService extends AccessibilityService {
                 if (!sentences.isEmpty()) result.add(new ScreenBlock(text, block.bounds, sentences));
             }
         }
+        List<SentenceMap.Box> lines=new ArrayList<>();
+        for (RawNodeBlock cell:rawNodes) {
+            Rect r=cell.bounds;
+            if (cell.text.length()<=44 && !cell.text.contains("\n"))
+                lines.add(new SentenceMap.Box(cell.text,r.left,r.top,r.right,r.bottom));
+        }
+        applyGrid(result,lines,getResources().getDisplayMetrics().density);
+        result.sort(Comparator.comparingInt((ScreenBlock b)->b.bounds.top).thenComparingInt(b->b.bounds.left));
         return result;
     }
 

@@ -27,13 +27,28 @@ final class LocalNarrator {
     private volatile long generation;
     private AudioTrack track;
     private boolean paused;
-    private int frames;
-    private Runnable deadline;
-    private Runnable onEnd;
-    private GeneratedAudio waiting;
-    private Runnable waitingDone;
-    private Runnable waitingStart;
-    private Runnable waitingError;
+    private static final class Clip {
+        final float[] pcm;
+        final Runnable start, done, error;
+        int sent;
+        boolean started;
+        long end;
+        Clip(float[] pcm, Runnable start, Runnable done, Runnable error) {
+            this.pcm=pcm; this.start=start; this.done=done; this.error=error;
+        }
+    }
+    private final java.util.ArrayDeque<Clip> clips = new java.util.ArrayDeque<>();
+    private final Runnable tick = this::pump;
+    private long written, lastHead, lastProgress;
+    // Inference worker only. A single speculative first sentence for the next screen.
+    private String warmKey;
+    private GeneratedAudio warm;
+    private volatile long warmRevision;
+
+    void discardWarm() {
+        warmRevision++;
+        WORK.execute(() -> { warmKey=null; warm=null; });
+    }
 
     LocalNarrator(Context context) { this.context = context; }
 
@@ -67,12 +82,14 @@ final class LocalNarrator {
 
     void submit(String voice, String text, float speed, boolean paragraph, boolean lastSentence, Runnable start, Runnable done, Runnable error) {
         long token = generation;
+        long revision = warmRevision;
+        boolean speculative = start == null;
         WORK.execute(() -> {
-            if (generation != token) return;
+            if (generation != token || (speculative && revision != warmRevision)) return;
             try {
                 if (model == null || !voice.equals(loaded)) {
                     File dir = install();
-                    if (generation != token) return;
+                    if (generation != token || (speculative && revision != warmRevision)) return;
                     releaseModel();
                     OfflineTtsConfig config = new OfflineTtsConfig();
                     config.getModel().setNumThreads(3);
@@ -86,27 +103,28 @@ final class LocalNarrator {
                     model = new OfflineTts(null, config);
                     loaded = voice;
                 }
-                if (generation != token) return;
-                GeneratedAudio raw = model.generate(text, 0, FrenchProsody.rate(voice, text, speed));
-                if (generation != token) return;
-                if (raw.getSamples().length == 0) throw new IllegalStateException();
-                int hz = raw.getSampleRate();
-                int pause = lastSentence ? 0 : FrenchProsody.pauseMs(text, paragraph, speed);
-                float[] pcm = FrenchProsody.render(voice, raw.getSamples(), hz, text, pause);
-                GeneratedAudio audio = new GeneratedAudio(pcm, hz);
+                if (generation != token || (speculative && revision != warmRevision)) return;
+                String key = voice+"/"+speed+"/"+paragraph+"/"+lastSentence+"/"+text;
+                GeneratedAudio audio = key.equals(warmKey) ? warm : null;
+                if (audio == null) {
+                    GeneratedAudio raw = model.generate(text, 0, FrenchProsody.rate(voice, text, speed));
+                    if (generation != token || (speculative && revision != warmRevision)) return;
+                    if (raw.getSamples().length == 0) throw new IllegalStateException();
+                    int hz = raw.getSampleRate();
+                    int pause = lastSentence ? 0 : FrenchProsody.pauseMs(text, paragraph, speed);
+                    audio = new GeneratedAudio(FrenchProsody.render(voice,raw.getSamples(),hz,text,pause),hz);
+                }
+                if (speculative) { warmKey=key; warm=audio; return; }
+                if (key.equals(warmKey)) { warm=null; warmKey=null; }
+                GeneratedAudio result=audio;
                 MAIN.post(() -> {
                     if (generation != token) return;
-                    if (track == null) play(audio, start, done, error);
-                    else {
-                        waiting = audio;
-                        waitingStart = start;
-                        waitingDone = done;
-                        waitingError = error;
-                    }
+                    append(result,start,done,error);
                 });
             } catch (RuntimeException | IOException | LinkageError failure) {
+                if (speculative) return;
                 MAIN.post(() -> {
-                    if (generation != token) return;
+                    if (generation != token || (speculative && revision != warmRevision)) return;
                     // A failed prefetch must not strand the queue on resume.
                     if (paused) cancel();
                     else error.run();
@@ -115,94 +133,94 @@ final class LocalNarrator {
         });
     }
 
-    private void play(GeneratedAudio audio, Runnable start, Runnable done, Runnable error) {
+    private void append(GeneratedAudio audio, Runnable start, Runnable done, Runnable error) {
         try {
-            float[] pcm = audio.getSamples();
-            AudioTrack output = new AudioTrack.Builder()
-                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                    .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                            .setSampleRate(audio.getSampleRate()).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                    .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.length * 4).build();
-            track = output;
-            if (output.write(pcm, 0, pcm.length, AudioTrack.WRITE_BLOCKING) != pcm.length)
-                throw new IllegalStateException();
-            output.setPlaybackPositionUpdateListener(new AudioTrack.OnPlaybackPositionUpdateListener() {
-                public void onPeriodicNotification(AudioTrack t) {}
-                public void onMarkerReached(AudioTrack t) { finish(t, done); }
-            }, MAIN);
-            frames = pcm.length;
-            onEnd = done;
-            output.setNotificationMarkerPosition(frames);
-            // Some devices miss the final marker. Count only active playback time.
-            deadline = () -> {
-                if (track != output || paused) return;
-                if (output.getPlaybackHeadPosition() >= frames) finish(output, done);
-                else error.run();
-            };
-            output.play();
-            armDeadline();
-            start.run();
+            int hz=audio.getSampleRate();
+            if (track == null) {
+                int min=AudioTrack.getMinBufferSize(hz,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_FLOAT);
+                track=new AudioTrack.Builder()
+                        .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                        .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                                .setSampleRate(hz).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                        .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(min, hz*4/5)).build();
+                track.play();
+            }
+            if (track.getSampleRate()!=hz) throw new IllegalStateException();
+            if (clips.isEmpty()) lastProgress=android.os.SystemClock.uptimeMillis();
+            clips.add(new Clip(audio.getSamples(),start,done,error));
+            pump();
         } catch (RuntimeException failure) { error.run(); }
     }
 
-    private void armDeadline() {
-        int remaining = Math.max(0,frames-track.getPlaybackHeadPosition());
-        MAIN.postDelayed(deadline,1500L + 1000L*remaining/track.getSampleRate());
+    // Non-blocking writes only. Advance selection when the device plays a boundary,
+    // never when inference finishes or the buffer accepts samples.
+    private void pump() {
+        MAIN.removeCallbacks(tick);
+        if (paused || track==null || clips.isEmpty()) return;
+        long token=generation;
+        Clip active=clips.element();
+        try {
+            long head=Integer.toUnsignedLong(track.getPlaybackHeadPosition());
+            long now=android.os.SystemClock.uptimeMillis();
+            if (head!=lastHead) { lastHead=head; lastProgress=now; }
+            if (now-lastProgress>4000) { active.error.run(); return; }
+            while (!clips.isEmpty()) {
+                active=clips.element();
+                if (active.end==0 || head<active.end) break;
+                clips.remove();
+                active.done.run();
+                if (generation!=token || paused) return;
+            }
+            if (clips.isEmpty()) return;
+            for (Clip part:clips) {
+                if (part.end!=0) continue;
+                int count=track.write(part.pcm,part.sent,part.pcm.length-part.sent,AudioTrack.WRITE_NON_BLOCKING);
+                if (count<0) throw new IllegalStateException();
+                part.sent+=count;
+                written+=count;
+                if (part.sent<part.pcm.length) break;
+                part.end=written;
+            }
+            if (!active.started && active.sent>0) {
+                active.started=true;
+                active.start.run();
+            }
+            if (generation==token && !paused) MAIN.postDelayed(tick,20);
+        } catch (RuntimeException failure) { active.error.run(); }
     }
 
-    // All track operations and callbacks are serialized on MAIN.
     boolean pauseTrack() {
-        if (track == null) return false;
-        if (paused) return true;
+        if (track==null) return false;
         try {
             track.pause();
-            paused = true;
-            MAIN.removeCallbacks(deadline);
+            paused=true;
+            MAIN.removeCallbacks(tick);
             return true;
         } catch (RuntimeException failure) { return false; }
     }
 
     boolean resumeTrack() {
-        if (!paused || track == null) return false;
-        paused = false;
+        if (!paused || track==null) return false;
         try {
-            if (track.getPlaybackHeadPosition() >= frames) finish(track,onEnd);
-            else {
-                track.play();
-                armDeadline();
-            }
+            track.play();
+            paused=false;
+            lastProgress=android.os.SystemClock.uptimeMillis();
+            pump();
             return true;
         } catch (RuntimeException failure) { return false; }
     }
 
-    private void clearTiming() {
-        if (deadline != null) MAIN.removeCallbacks(deadline);
-        deadline = onEnd = null;
-        paused = false;
-    }
-
-    private void finish(AudioTrack t, Runnable done) {
-        if (track != t || paused) return;
-        clearTiming();
-        track = null;
-        t.release();
-        done.run();
-        if (waiting != null) {
-            GeneratedAudio next = waiting;
-            waiting = null;
-            play(next, waitingStart, waitingDone, waitingError);
-        }
-    }
-
     void cancel() {
         generation++;
-        clearTiming();
-        waiting = null;
-        waitingDone = waitingStart = waitingError = null;
-        if (track != null) {
+        MAIN.removeCallbacks(tick);
+        clips.clear();
+        written=lastHead=0;
+        paused=false;
+        if (track!=null) {
+            try { track.pause(); track.flush(); } catch (IllegalStateException ignored) {}
             track.release();
-            track = null;
+            track=null;
         }
     }
 
