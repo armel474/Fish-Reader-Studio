@@ -12,6 +12,8 @@ public class PronunciationTest {
         expect("« Qu’est-ce qu’une PME ? »","« Kèsse qu’une pé aime heu ? »");
         expect("Qu ’ est ‑ ce que ChatGPT ?","Kèsse que tchate gé pé té ?");
         expect("Est-ce qu’une agence existe ?", "Est-ce qu’une agence existe ?");
+        expect("Le SEO local et les assistants IA.", "Le èsse hé eau local et les assistants i ah.");
+        expect("Une IA, du S.E.O. et un PIANO", "Une i ah, du èsse hé eau. et un PIANO");
         expect("PME","pé aime heu");
         expect("Une PME.","Une pé aime heu.");
         expect("P.M.E. et TPE", "pé aime heu. et té pé heu");

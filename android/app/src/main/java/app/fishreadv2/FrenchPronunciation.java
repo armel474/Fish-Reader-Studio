@@ -10,6 +10,8 @@ final class FrenchPronunciation {
     private static final Pattern GPT = token("G"+SEP+"P"+SEP+"T");
     private static final Pattern PME = token("P"+SEP+"M"+SEP+"E[s]?");
     private static final Pattern TPE = token("T"+SEP+"P"+SEP+"E[s]?");
+    private static final Pattern SEO = token("S"+SEP+"E"+SEP+"O");
+    private static final Pattern IA = token("I"+SEP+"A");
     private static final Pattern QUESTION = Pattern.compile(
             "(?iu)^([\\s«“\"‘(–—-]*)qu"+GAP+"['’ʼ]"+GAP+"est"+GAP+"[-‐‑–]"+GAP+"ce(?![\\p{L}\\p{N}_])");
     private static Pattern token(String value) {
@@ -17,7 +19,7 @@ final class FrenchPronunciation {
     }
     static boolean standalone(String text) {
         if(text.endsWith(".")) text=text.substring(0,text.length()-1);
-        return CHAT.matcher(text).matches() || PME.matcher(text).matches() || TPE.matcher(text).matches() || GPT.matcher(text).matches();
+        return SEO.matcher(text).matches() || IA.matcher(text).matches() || CHAT.matcher(text).matches() || PME.matcher(text).matches() || TPE.matcher(text).matches() || GPT.matcher(text).matches();
     }
     static String speak(String source,boolean siwis) {
         String s=source.replaceAll("https?://\\S+", "lien web").replace('•', ',');
@@ -25,6 +27,8 @@ final class FrenchPronunciation {
         s=GPT.matcher(s).replaceAll("gé pé té");
         s=PME.matcher(s).replaceAll("pé aime heu");
         s=TPE.matcher(s).replaceAll("té pé heu");
+        s=SEO.matcher(s).replaceAll("èsse hé eau");
+        s=IA.matcher(s).replaceAll("i ah");
         if(siwis) s=QUESTION.matcher(s).replaceFirst("$1Kèsse");
         return s;
     }

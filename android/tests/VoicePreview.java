@@ -9,7 +9,7 @@ public class VoicePreview {
     public static void main(String[] args) throws Exception {
         String voice = args[0];
         if (args.length == 1) {
-            List<String> sentences = SpeechText.split("Qu’est-ce qu’une agence tout inclus ? ChatGPT peut aider les PME. Est-ce que cette solution convient à une PME ?");
+            List<String> sentences = SpeechText.split("Qu’est-ce qu’une agence tout inclus ? Est-ce que ChatGPT peut recommander mon entreprise ? Une PME a besoin de quatre pièces qui travaillent ensemble. Le SEO local et les assistants IA.");
             for (int i=0; i<sentences.size(); i++) {
                 String original = sentences.get(i);
                 String s = FrenchPronunciation.speak(original,voice.equals("siwis"));
