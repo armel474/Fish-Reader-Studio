@@ -1,7 +1,7 @@
-# FishReader Android — 1.5.0-dev
+# FishReader Android — 1.6.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
-projet `app.fishreadv2`. La branche de travail est
+projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
 `codex/android-scan-sessions-ocr` ; les APK 1.2 de `public/` ne sont pas remplacés.
 
 ## Utilisation
@@ -57,7 +57,7 @@ par le moteur Android. Les noms de région numérotés sont accompagnés des ide
 du moteur. À qualité déclarée égale, le français canadien passe en premier.
 Les anciens profils sont remplacés par la première voix disponible. Comparer les voix
 avec le même extrait en mode avion. Le bouton de gestion ouvre les paramètres Android.
-Aucun modèle neuronal supplémentaire n'est livré.
+Siwis et Tom (Piper français medium int8) sont intégrés. La préférence Android existante reste prioritaire si disponible. Sinon Siwis est proposée. La première lecture décompresse les modèles en stockage privé. La reprise Piper repart du début du segment courant (320 caractères au maximum).
 
 La phrase suivante est préparée pendant la lecture. La reprise utilise le dernier
 segment indiqué par le moteur, ou le début de la phrase sans indication de position.
@@ -71,6 +71,7 @@ Configurer `ANDROID_HOME` ou `android/local.properties`.
 
 ```sh
 sh android/tests/run.sh
+bash android/voices.sh
 cd android
 sh gradlew assembleDebug lintDebug --no-daemon
 ```
@@ -103,3 +104,18 @@ pas les essais sur Galaxy S25 Ultra / Android 16.
    fenêtre. Ne pas considérer ce dernier cas garanti sans ces essais.
 6. Tester le défilement dans les cadres de sélection, Word, les écrans protégés,
    la capture annulée, les thèmes et le fonctionnement en mode avion.
+
+## Synthèse intégrée
+
+La commande de préparation utilise Bash, curl, sha256sum, tar, bzip2 et Python 3.
+Les binaires proviennent des [versions de sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.26)
+et des [modèles Piper convertis](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models).
+Les empreintes sont fixées dans voices.sh. Ce prototype personnel cible arm64-v8a
+et x86_64. Avant redistribution, examiner les licences des voix
+[Siwis](https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR/siwis/medium)
+et [Tom](https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR/tom/medium),
+du moteur et des données eSpeak NG.
+
+Tester chaque voix en mode avion, les changements de vitesse, les sauts rapides
+et l’arrêt pendant le chargement. Le test de synthèse Linux vérifie les modèles.
+Il ne mesure pas le temps de démarrage ni le fonctionnement audio du téléphone.

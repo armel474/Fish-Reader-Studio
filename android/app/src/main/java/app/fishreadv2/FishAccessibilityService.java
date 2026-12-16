@@ -109,7 +109,7 @@ public class FishAccessibilityService extends AccessibilityService {
             root = getRootInActiveWindow();
             if (root != null) {
                 CharSequence rootPkg = root.getPackageName();
-                if (rootPkg != null && "app.fishreadv2".equals(rootPkg.toString())) {
+                if (rootPkg != null && BuildConfig.APPLICATION_ID.equals(rootPkg.toString())) {
                     return;
                 }
                 checkSelectionInTree(root);
@@ -199,7 +199,7 @@ public class FishAccessibilityService extends AccessibilityService {
             root = findApplicationRoot();
             if (root != null) {
                 CharSequence rootPkg = root.getPackageName();
-                if (rootPkg == null || !"app.fishreadv2".equals(rootPkg.toString())) {
+                if (rootPkg == null || !BuildConfig.APPLICATION_ID.equals(rootPkg.toString())) {
                     List<RawNodeBlock> rawNodes = new ArrayList<>();
                     collectRawNodes(root, rawNodes);
                     blocks = processAndSubdivideNodes(rawNodes);
@@ -403,7 +403,7 @@ public class FishAccessibilityService extends AccessibilityService {
             // Keep document editors such as Word; exclude only identifiable input controls.
             if (isUiControl(node)) return;
             CharSequence pkg = node.getPackageName();
-            if (pkg != null && "app.fishreadv2".equals(pkg.toString())) {
+            if (pkg != null && BuildConfig.APPLICATION_ID.equals(pkg.toString())) {
                 return;
             }
             Rect bounds = new Rect();

@@ -20,6 +20,9 @@ android {
     }
 
     signingConfigs {
+        debug {
+            if (System.getenv("FISH_DEBUG_KEY")) storeFile file(System.getenv("FISH_DEBUG_KEY"))
+        }
         releaseConfig {
             def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
             def ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
@@ -36,6 +39,8 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix ".preview"
+            if (System.getenv("FISH_DEBUG_KEY")) signingConfig signingConfigs.debug
             minifyEnabled false
         }
         release {

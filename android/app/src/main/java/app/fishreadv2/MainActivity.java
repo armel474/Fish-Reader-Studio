@@ -243,7 +243,7 @@ public class MainActivity extends Activity {
             stack(options, follow, 8);
             stack(options, label("Après le début de la lecture, fais défiler le document pour lire la suite. La pause désactive ce suivi jusqu’à la reprise.", 15, palette.muted), 4);
             LinearLayout privacy = card(root, "Confidentialité");
-            stack(privacy, label("Fish Reader analyse l’écran sur cet appareil et utilise les voix locales d’Android. Aucun compte requis.", 15, palette.muted), 8);
+            stack(privacy, label("Fish Reader analyse l’écran sur cet appareil et utilise les voix intégrées ou celles d’Android. Aucun compte requis.", 15, palette.muted), 8);
             stack(privacy, action("Accès à l’écran", false, v -> openAccessibilitySettings()), 12);
             stack(root, label("Fish Reader  ·  " + BuildConfig.VERSION_NAME, 13, palette.muted), 20);
         }
@@ -329,7 +329,7 @@ public class MainActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             Toast.makeText(
                     this,
-                    "Activez « Fish Reader — Lecture d’écran » dans la liste",
+                    "Activez le service de lecture correspondant à cette édition dans la liste",
                     Toast.LENGTH_LONG
             ).show();
         } catch (Throwable ignored) {
