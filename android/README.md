@@ -1,4 +1,4 @@
-# FishReader Android — 1.10.1-dev
+# FishReader Android — 1.11.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -25,12 +25,21 @@ Dans Réglages, Taille de la bulle ajuste le bouton au repos de 28 à 56 dp. La 
 
 ## Suivi du défilement
 
-L'option « Suivre mon défilement pendant une lecture » est désactivée par défaut.
-Elle n'arme jamais un scan global. Le suivi nécessite un scan manuel, le choix
-d'un point de départ et un lancement de lecture. Il est lié au paquet de
-l'application, à l'identifiant de fenêtre et au titre de fenêtre exposé par Android.
-Après stabilisation du défilement, le texte visible est recapturé et la lecture
-reprend sur les phrases qui ne font pas partie du chevauchement déjà entendu.
+Réglages → Défilement conserve le choix précédent par défaut.
+
+- Écran visible lit le scan sans défilement.
+- Suivi manuel attend ton geste et reprend après stabilisation du texte.
+- Lecture continue prépare la suite à la dernière phrase. Si un bloc
+  accessible contient la suite, le lecteur la lit directement. Sinon, il
+  demande un défilement vertical à Android et recherche au moins trois mots
+  communs non ambigus à la jonction. Le suivi reste lié à la fenêtre choisie.
+
+La lecture automatique s’arrête si la suite est incertaine, si la page se
+répète, après 100 transitions ou si la zone ne défile pas. Les repères de fin
+de réponse et d’article sont heuristiques. Tester sur Edge, ChatGPT et Claude
+une réponse longue, deux réponses consécutives et la pause en cours de
+transition. Vérifier aussi le changement de fenêtre et le volet système.
+Une phrase très courte peut finir avant la préparation du prochain écran.
 
 Pause et Stop désarment le suivi. Un changement d'application ou de fenêtre ferme
 la session ; revenir n'entraîne pas de reprise automatique. Les fenêtres de menu

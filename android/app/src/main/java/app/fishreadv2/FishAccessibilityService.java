@@ -357,6 +357,94 @@ public class FishAccessibilityService extends AccessibilityService {
         }
     }
 
+    // Only act on a vertical viewport containing the selected content.
+    boolean advancePage(Rect anchor,String scope) {
+        if (scope.isEmpty() || systemPanelVisible() || !scope.equals(getDocumentScope())) return false;
+        AccessibilityNodeInfo root=findApplicationRoot();
+        if(root==null) return false;
+        List<AccessibilityNodeInfo> candidates=new ArrayList<>();
+        try {
+            collectScrollableNodes(root,candidates);
+            Rect r=new Rect();
+            AccessibilityNodeInfo best=null;
+            long largest=0;
+            for(AccessibilityNodeInfo node:candidates) {
+                node.getBoundsInScreen(r);
+                if(!r.contains(anchor.centerX(),anchor.centerY()) || node.isEditable()
+                        || r.height()<getResources().getDisplayMetrics().heightPixels/4) continue;
+                long area=(long)r.width()*r.height();
+                if(area>largest) { largest=area; best=node; }
+            }
+            if(best==null) return false;
+            int action=best.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)
+                    ? AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.getId()
+                    : AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+            return best.performAction(action);
+        } catch(RuntimeException stale) { return false; }
+        finally {
+            for(AccessibilityNodeInfo n:candidates) n.recycle();
+            root.recycle();
+        }
+    }
+
+    // Collect semantic end markers before UI controls are removed from the spoken text.
+    int endMarkerBelow(int y) {
+        AccessibilityNodeInfo root=findApplicationRoot();
+        if(root==null) return Integer.MAX_VALUE;
+        try { return marker(root,y,new int[]{600}); }
+        catch(RuntimeException stale) { return Integer.MAX_VALUE; }
+        finally { root.recycle(); }
+    }
+
+    private int marker(AccessibilityNodeInfo n,int y,int[] budget) {
+        int end=Integer.MAX_VALUE;
+        if(--budget[0]<0 || !n.isVisibleToUser() || n.isPassword()) return end;
+        Rect r=new Rect();
+        n.getBoundsInScreen(r);
+        if(r.top>y && !r.isEmpty() && (ContinuousReading.boundary(String.valueOf(n.getText()))
+                || ContinuousReading.boundary(String.valueOf(n.getContentDescription())))) end=r.top;
+        for(int i=0;i<n.getChildCount() && budget[0]>0;i++) {
+            AccessibilityNodeInfo child=n.getChild(i);
+            if(child==null) continue;
+            try { end=Math.min(end,marker(child,y,budget)); }
+            finally { child.recycle(); }
+        }
+        return end;
+    }
+
+    // Some readers expose the complete response as one text node despite clipping it.
+    // Only use a node intersecting the selected block and whose text contains its tail.
+    List<String> accessibleRemainder(Rect anchor,List<String> spoken) {
+        AccessibilityNodeInfo root=findApplicationRoot();
+        if(root==null) return null;
+        try { return remainder(root,anchor,spoken,new int[]{500}); }
+        catch(RuntimeException stale) { return null; }
+        finally { root.recycle(); }
+    }
+
+    private List<String> remainder(AccessibilityNodeInfo n,Rect anchor,List<String> spoken,int[] budget) {
+        if(--budget[0]<0 || !n.isVisibleToUser() || n.isPassword() || isUiControl(n)) return null;
+        Rect r=new Rect();
+        n.getBoundsInScreen(r);
+        if(!Rect.intersects(r,anchor)) return null;
+        for(int i=0;i<n.getChildCount() && budget[0]>0;i++) {
+            AccessibilityNodeInfo child=n.getChild(i);
+            if(child==null) continue;
+            try {
+                List<String> found=remainder(child,anchor,spoken,budget);
+                if(found!=null) return found;
+            } finally { child.recycle(); }
+        }
+        CharSequence raw=n.getText();
+        if(raw==null || raw.length()<150 || raw.length()>100000 || n.getChildCount()>0) return null;
+        List<String> all=SpeechText.split(cleanSocialHeaderPrefix(raw.toString()));
+        ContinuousReading.Cut cut=ContinuousReading.continuation(spoken,all);
+        if(cut==null) return null;
+        List<String> rest=new ArrayList<>(all.subList(cut.sentence,all.size()));
+        rest.set(0,rest.get(0).substring(cut.offset));
+        return rest;
+    }
+
     // Reassemble nearby, aligned line fragments before selection and scroll deduplication.
     static List<ScreenBlock> reflow(List<ScreenBlock> blocks, float density) {
         List<ScreenBlock> result = new ArrayList<>();
@@ -481,7 +569,7 @@ public class FishAccessibilityService extends AccessibilityService {
             return;
         }
         try {
-            if (!node.isVisibleToUser()) {
+            if (!node.isVisibleToUser() || node.isPassword()) {
                 return;
             }
             // Keep document editors such as Word; exclude only identifiable input controls.

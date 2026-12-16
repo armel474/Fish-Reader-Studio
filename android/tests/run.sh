@@ -40,3 +40,7 @@ java com.sun.tools.javac.Main -d "$test_output" \
   "$project_root/app/src/main/java/app/fishreadv2/SentenceMap.java" \
   "$project_root/tests/SentenceMapTest.java"
 java -cp "$test_output" app.fishreadv2.SentenceMapTest
+java com.sun.tools.javac.Main -d "$test_output" \
+  "$project_root/app/src/main/java/app/fishreadv2/ContinuousReading.java" \
+  "$project_root/tests/ContinuousReadingTest.java"
+java -cp "$test_output" app.fishreadv2.ContinuousReadingTest

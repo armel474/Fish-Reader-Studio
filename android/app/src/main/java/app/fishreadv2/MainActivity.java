@@ -273,14 +273,34 @@ public class MainActivity extends Activity {
             stack(bubble, action("Rétablir la taille par défaut", false,
                     v -> slider.setProgress(BubbleSize.DEFAULT - BubbleSize.MIN)), 10);
             LinearLayout options = card(root, "Défilement");
-            android.widget.Switch follow = new android.widget.Switch(this);
-            follow.setText("Suivre ma lecture");
-            follow.setTextColor(Color.parseColor(palette.ink));
-            follow.setMinHeight(dp(48));
-            follow.setChecked(prefs.getBoolean("scan_after_scroll", false));
-            follow.setOnCheckedChangeListener((v, on) -> prefs.edit().putBoolean("scan_after_scroll", on).apply());
-            stack(options, follow, 8);
-            stack(options, label("Après le début de la lecture, fais défiler le document pour lire la suite. La pause désactive ce suivi jusqu’à la reprise.", 15, palette.muted), 4);
+            android.widget.RadioGroup modes = new android.widget.RadioGroup(this);
+            int mode = prefs.getInt(ContinuousReading.KEY, prefs.getBoolean("scan_after_scroll",false)
+                    ? ContinuousReading.MANUAL : ContinuousReading.SCREEN);
+            String[] labels = {"Écran visible", "Suivi manuel", "Lecture continue"};
+            for(int i=0;i<labels.length;i++) {
+                android.widget.RadioButton button = new android.widget.RadioButton(this);
+                button.setId(View.generateViewId());
+                button.setText(labels[i]);
+                button.setTextColor(Color.parseColor(palette.ink));
+                button.setMinHeight(dp(48));
+                button.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.parseColor(palette.accent)));
+                modes.addView(button);
+                if(i==mode) modes.check(button.getId());
+            }
+            String[] descriptions = {
+                "Lis uniquement le texte scanné à l’écran.",
+                "Fais défiler la page pour que Fish Reader repère la suite.",
+                "Après ton choix de phrase, Fish Reader cherche la suite et fait défiler le texte si nécessaire. Touche le logo pour suspendre la lecture et le défilement."
+            };
+            TextView hint = label(descriptions[Math.max(0,Math.min(2,mode))],15,palette.muted);
+            modes.setOnCheckedChangeListener((group,id) -> {
+                int selected=group.indexOfChild(group.findViewById(id));
+                if(selected<0) return;
+                prefs.edit().putInt(ContinuousReading.KEY,selected).apply();
+                hint.setText(descriptions[selected]);
+            });
+            stack(options,modes,6);
+            stack(options,hint,4);
             LinearLayout privacy = card(root, "Confidentialité");
             stack(privacy, label("Fish Reader analyse l’écran sur cet appareil et utilise les voix intégrées ou celles d’Android. Aucun compte requis.", 15, palette.muted), 8);
             stack(privacy, action("Accès à l’écran", false, v -> openAccessibilitySettings()), 12);
