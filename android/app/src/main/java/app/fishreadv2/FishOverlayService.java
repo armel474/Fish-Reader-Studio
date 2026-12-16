@@ -92,6 +92,7 @@ public class FishOverlayService extends Service {
     private boolean selectionScrollRequested;
     private String appliedTheme = "";
     private String sourcePackage = "";
+    private final ScrollHandoff handoff = new ScrollHandoff();
     private Runnable pendingScrollScan;
     private boolean destroyed;
 
@@ -112,10 +113,15 @@ public class FishOverlayService extends Service {
             @Override
             public void onSentenceCompleted(String sentence) {
                 readingSession.sentenceCompleted(sentence);
+                if (handoff.needsBoundary()) {
+                    voiceEngine.stopAndClear();
+                    if (handoff.finished()) beginScreenScan(true);
+                }
             }
 
             @Override
             public void onPlaybackError(String message) {
+                cancelCapture();
                 readingSession.pause();
                 Toast.makeText(FishOverlayService.this, message, Toast.LENGTH_LONG).show();
             }
@@ -533,13 +539,14 @@ public class FishOverlayService extends Service {
             stopReadingAndResetToCircle();
         }
         if (readingSession.hasDocument()) {
-            cancelCapture();
+            if (!handoff.needsBoundary()) cancelCapture();
             switchUiState(UI_STATE_CONFIG_PANEL);
             refreshCompactPickers();
         } else beginScreenScan(false);
     }
 
     private void cancelCapture() {
+        handoff.cancel();
         selectionScrollRequested = false;
         scanSession.cancel();
         if (pendingScrollScan != null) mainHandler.removeCallbacks(pendingScrollScan);
@@ -556,7 +563,11 @@ public class FishOverlayService extends Service {
             return;
         }
         boolean enabled = getSharedPreferences("fish_reader_prefs", MODE_PRIVATE).getBoolean("scan_after_scroll", false);
-        if (continuation && !readingSession.follows(expectedScope, enabled)) return;
+        if (continuation && !readingSession.follows(expectedScope, enabled)) {
+            readingSession.pause();
+            collapseCommands();
+            return;
+        }
         if (!continuation) stopReadingAndResetToCircle();
         else { cancelCapture(); voiceEngine.pause(); detachScreenCanvasOverlay(); }
         sourcePackage = svc.getForegroundPackage();
@@ -613,13 +624,20 @@ public class FishOverlayService extends Service {
         List<String> flat = new ArrayList<>();
         for (FishAccessibilityService.ScreenBlock block : blocks) flat.addAll(block.sentences);
         int skip = readingSession.firstUnread(flat);
+        int trim = skip < flat.size() ? readingSession.prefixLength(flat.get(skip)) : 0;
         List<FishAccessibilityService.ScreenBlock> result = new ArrayList<>();
         for (FishAccessibilityService.ScreenBlock block : blocks) {
             int count = block.sentences.size();
             if (skip >= count) { skip -= count; continue; }
             List<String> sentences = new ArrayList<>(block.sentences.subList(skip, count));
             skip = 0;
-            result.add(new FishAccessibilityService.ScreenBlock(block.text, block.bounds, sentences));
+            if (trim > 0) {
+                String rest = sentences.get(0).substring(trim).trim();
+                if (rest.isEmpty()) sentences.remove(0);
+                else sentences.set(0, rest);
+                trim = 0;
+            }
+            if (!sentences.isEmpty()) result.add(new FishAccessibilityService.ScreenBlock(block.text, block.bounds, sentences));
         }
         return result;
     }
@@ -659,10 +677,13 @@ public class FishOverlayService extends Service {
             return;
         }
         cancelCapture();
-        voiceEngine.stopAndClear();
+        handoff.moved(voiceEngine.isPlaying());
         collapseCommands();
-        pendingScrollScan = () -> { pendingScrollScan = null; beginScreenScan(true); };
-        mainHandler.postDelayed(pendingScrollScan, 700L);
+        pendingScrollScan = () -> {
+            pendingScrollScan = null;
+            if (handoff.settled()) beginScreenScan(true);
+        };
+        mainHandler.postDelayed(pendingScrollScan, 420L);
     }
 
     private void scheduleSelectionRefresh() {
@@ -755,6 +776,7 @@ public class FishOverlayService extends Service {
     }
 
     private void stopReadingAndResetToCircle() {
+        handoff.cancel();
         readingSession.clear();
         sourcePackage = "";
         scanSession.cancel();

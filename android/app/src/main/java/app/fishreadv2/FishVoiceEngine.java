@@ -29,7 +29,7 @@ public class FishVoiceEngine {
         VoiceSpec(String model) {
             voice = null;
             id = "piper-" + model;
-            label = model.equals("siwis") ? "Siwis" : "Tom";
+            label = model.equals("siwis") ? "Siwis" : model.equals("miro") ? "Miro" : "Tom";
         }
         boolean neural() { return id.startsWith("piper-"); }
         VoiceSpec(Voice v, String label) {
@@ -44,6 +44,7 @@ public class FishVoiceEngine {
     private void builtins() {
         available.clear();
         available.add(new VoiceSpec("siwis"));
+        available.add(new VoiceSpec("miro"));
         available.add(new VoiceSpec("tom"));
     }
     private final SpeechQueue queue = new SpeechQueue();
@@ -257,7 +258,7 @@ public class FishVoiceEngine {
                 sents = FishAccessibilityService.splitIntoSentences(block.text);
             }
             for (int s = 0; s < sents.size(); s++) {
-                String line = sents.get(s);
+                String line = SpokenText.clean(sents.get(s));
                 if (line != null && !line.trim().isEmpty()) {
                     flatSentences.add(line.trim());
                     flatParaIndices.add(p);
@@ -293,7 +294,7 @@ public class FishVoiceEngine {
         syncLockedVoiceFromPrefs();
         syncSpeedFromPrefs();
         stopOtherInstances();
-        String effective = rawText.trim();
+        String effective = SpokenText.clean(rawText);
         List<String> paragraphs = SpeechText.paragraphs(effective);
         List<String> flatSentences = new ArrayList<>();
         List<Integer> flatParaIndices = new ArrayList<>();
@@ -303,15 +304,17 @@ public class FishVoiceEngine {
             if (!trimmed.isEmpty()) {
                 List<String> sents = FishAccessibilityService.splitIntoSentences(trimmed);
                 for (int i = 0; i < sents.size(); i++) {
-                    flatSentences.add(sents.get(i));
+                    String line = SpokenText.clean(sents.get(i));
+                    if (line.isEmpty()) continue;
+                    flatSentences.add(line);
                     flatParaIndices.add(pIdx);
                 }
                 pIdx++;
             }
         }
         if (flatSentences.isEmpty()) {
-            flatSentences.add(effective);
-            flatParaIndices.add(0);
+            stopAndClear();
+            return;
         }
         queue.invalidate();
         narrator.cancel();
@@ -469,6 +472,8 @@ public class FishVoiceEngine {
     private void completed(String id) {
         if (!isPlaying || !queue.accepts(id)) return;
         if (listener != null) listener.onSentenceCompleted(sentences[currentIndex]);
+        // A completed sentence may have triggered a hand-off to a new screen.
+        if (!isPlaying || !queue.accepts(id)) return;
         queue.advance();
         if (++currentIndex == sentences.length) { stopAndClear(); return; }
         notifyState();

@@ -36,7 +36,7 @@ final class LocalNarrator {
     // Only WORK accesses the model and the extracted files.
     private File install() throws IOException {
         File root = new File(context.getNoBackupFilesDir(), "piper-v1");
-        File ready = new File(root, ".ready");
+        File ready = new File(root, ".ready-miro-1");
         if (ready.exists()) return root;
         byte[] buffer = new byte[65536];
         try (ZipInputStream in = new ZipInputStream(context.getAssets().open("piper.zip"))) {

@@ -1,15 +1,15 @@
-"""Smoke test the two bundled models with the exact same French input."""
+"""Smoke test the three bundled models with the exact same French input."""
 from pathlib import Path
 import sherpa_onnx as so
 import wave
 import numpy as np
 import subprocess
 
-for name in ("siwis", "tom"):
+for name in ("siwis", "tom", "miro"):
     p = Path("android/build/speech") / name
     command = ["java","-cp","/tmp/voice-preview","app.fishreadv2.VoicePreview",name]
     plan = subprocess.check_output(command,text=True).splitlines()
-    for mode in ("old","new"):
+    for mode in ("new",):
         config = so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(
             vits=so.OfflineTtsVitsModelConfig(model=str(next(p.glob("*.onnx"))),
                 tokens=str(p/"tokens.txt"),data_dir=str(p/"espeak-ng-data")),num_threads=3))

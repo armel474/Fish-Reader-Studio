@@ -216,7 +216,7 @@ public class MainActivity extends Activity {
             });
             stack(speed, sample, 12);
             LinearLayout voices = card(root, "Français hors ligne");
-            stack(voices, label("Siwis et Tom sont intégrés. Compare-les aux voix Android avec le même extrait.", 15, palette.muted), 8);
+            stack(voices, label("Siwis, Miro et Tom sont intégrés. Compare-les aux voix Android avec le même extrait.", 15, palette.muted), 8);
             stack(voices, action("Gérer les voix Android", false, v -> openSpeechSettings()), 12);
             voiceList = new LinearLayout(this);
             voiceList.setOrientation(LinearLayout.VERTICAL);
@@ -330,6 +330,12 @@ public class MainActivity extends Activity {
             });
             choice.setSelected(active);
             stack(voiceList, choice, 8);
+            if (spec.id.equals("piper-miro")) {
+                TextView credit = label("Miro · TigreGotico Lda / OpenVoiceOS · Piper High FP16 via sherpa-onnx\nhttps://huggingface.co/OpenVoiceOS/pipertts_fr-FR_miro\nCC BY-NC-ND 4.0 · https://creativecommons.org/licenses/by-nc-nd/4.0/", 12, palette.muted);
+                android.text.util.Linkify.addLinks(credit, android.text.util.Linkify.WEB_URLS);
+                credit.setLinkTextColor(Color.parseColor(palette.accent));
+                stack(voiceList, credit, 6);
+            }
         }
     }
 

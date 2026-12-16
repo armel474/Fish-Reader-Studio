@@ -391,6 +391,8 @@ public class FishAccessibilityService extends AccessibilityService {
         String text = node.getText() == null ? "" : node.getText().toString();
         Rect bounds = new Rect(); node.getBoundsInScreen(bounds);
         boolean shortControl = bounds.height() < getResources().getDisplayMetrics().heightPixels / 3;
+        if (role.endsWith("ImageView") && text.isEmpty() && node.getChildCount() == 0
+                && Math.max(bounds.width(),bounds.height()) <= 56 * getResources().getDisplayMetrics().density) return true;
         if (role.endsWith("Button") && text.length() < 80 && shortControl) return true;
         String id = node.getViewIdResourceName() == null ? "" : node.getViewIdResourceName().toLowerCase(java.util.Locale.ROOT);
         boolean inputHint = node.getHintText() != null && node.getHintText().length() > 0;
@@ -522,7 +524,7 @@ public class FishAccessibilityService extends AccessibilityService {
         if (raw == null) {
             return "";
         }
-        String text = raw.replace('\u00A0', ' ').trim();
+        String text = SpokenText.clean(raw).replace('\u00A0', ' ').trim();
         Matcher m = SOCIAL_HEADER_PREFIX_PATTERN.matcher(text);
         if (m.find()) {
             text = text.substring(m.end()).trim();

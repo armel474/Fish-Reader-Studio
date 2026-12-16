@@ -1,4 +1,4 @@
-# FishReader Android — 1.8.0-dev
+# FishReader Android — 1.9.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -112,8 +112,8 @@ pas les essais sur Galaxy S25 Ultra / Android 16.
 La commande de préparation utilise Bash, curl, sha256sum, tar, bzip2 et Python 3.
 Les binaires proviennent des [versions de sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.26)
 et des [modèles Piper convertis](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models).
-Les empreintes sont fixées dans voices.sh. Ce prototype personnel cible arm64-v8a
-et x86_64. Avant redistribution, examiner les licences des voix
+Les empreintes sont fixées dans voices.sh. Ce prototype personnel cible uniquement arm64-v8a.
+Avant redistribution, examiner les licences des voix
 [Siwis](https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR/siwis/medium)
 et [Tom](https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR/tom/medium),
 du moteur et des données eSpeak NG.
@@ -150,3 +150,23 @@ débit de base légèrement ralenti. Siwis garde ses inflexions de la 1.7.
 Comparer à vitesse égale avec le bouton de démonstration. Les quatre extraits
 de validation reproduisent la synthèse Linux des versions 1.7 et 1.8, sans
 simuler la latence de lecture du téléphone.
+
+## Édition personnelle 1.9
+
+- Miro complète Siwis et Tom. Modèle français de TigreGotico Lda,
+  [OpenVoiceOS](https://huggingface.co/OpenVoiceOS/pipertts_fr-FR_miro),
+  [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/).
+  Conversion Piper High FP16 distribuée via sherpa-onnx. Vérifier les droits
+  sur la conversion et les données avant toute diffusion à des tiers.
+  Débit de base de Miro augmenté de 16 % pour compenser sa lenteur.
+- L’APK de test cible les téléphones ARM64. La version précédente de Tom et
+  les réglages de Siwis restent disponibles. Les modèles sont extraits
+  au premier usage après la mise à jour.
+- Les flèches, pictogrammes décoratifs, glyphes privés et certains libellés
+  de liens sont filtrés avant la synthèse. Une flèche porteuse de sens peut
+  également disparaître. Les erreurs OCR transformées en lettres peuvent rester.
+- Le suivi optionnel attend la fin de la phrase en cours et 420 ms sans
+  mouvement avant la nouvelle capture. La reprise compare les derniers passages
+  dans l'ordre et recherche les chevauchements d'au moins cinq mots en cas de
+  phrase tronquée. Si les lignes changent ou si le défilement dépasse le texte
+  non lu, vérifier le passage et utiliser la sélection manuelle.

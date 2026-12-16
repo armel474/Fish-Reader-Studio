@@ -10,7 +10,7 @@ final class FrenchProsody {
             "(?iu)^[«“\"\\s]*(qui|quoi|quand|où|pourquoi|comment|combien|quel(?:le)?s?)\\b");
 
     static float rate(String voice, String text, float speed) {
-        return rate(text, speed) * ("tom".equals(voice) ? .96f : 1f);
+        return rate(text, speed) * ("tom".equals(voice) ? .96f : "miro".equals(voice) ? 1.16f : 1f);
     }
 
     static float[] render(String voice, float[] pcm, int hz, String text, int pause) {
