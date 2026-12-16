@@ -624,7 +624,7 @@ public class FishOverlayService extends Service {
         List<String> flat = new ArrayList<>();
         for (FishAccessibilityService.ScreenBlock block : blocks) flat.addAll(block.sentences);
         int skip = readingSession.firstUnread(flat);
-        int trim = skip < flat.size() ? readingSession.prefixLength(flat.get(skip)) : 0;
+        int trim = skip == 0 && !flat.isEmpty() ? readingSession.prefixLength(flat.get(skip)) : 0;
         List<FishAccessibilityService.ScreenBlock> result = new ArrayList<>();
         for (FishAccessibilityService.ScreenBlock block : blocks) {
             int count = block.sentences.size();

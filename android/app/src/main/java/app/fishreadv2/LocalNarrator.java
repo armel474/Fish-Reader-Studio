@@ -33,10 +33,14 @@ final class LocalNarrator {
 
     LocalNarrator(Context context) { this.context = context; }
 
+    private static String voiceData(File root, String voice) {
+        return new File(root, voice+".shared").isFile() ? "siwis" : voice;
+    }
+
     // Only WORK accesses the model and the extracted files.
     private File install() throws IOException {
         File root = new File(context.getNoBackupFilesDir(), "piper-v1");
-        File ready = new File(root, ".ready-miro-1");
+        File ready = new File(root, ".ready-miro-2");
         if (ready.exists()) return root;
         byte[] buffer = new byte[65536];
         try (ZipInputStream in = new ZipInputStream(context.getAssets().open("piper.zip"))) {
@@ -74,7 +78,7 @@ final class LocalNarrator {
                     }
                     config.getModel().getVits().setModel(new File(dir, voice+".onnx").getPath());
                     config.getModel().getVits().setTokens(new File(dir, voice+".txt").getPath());
-                    config.getModel().getVits().setDataDir(new File(dir, voice+"/espeak-ng-data").getPath());
+                    config.getModel().getVits().setDataDir(new File(dir, voiceData(dir, voice)+"/espeak-ng-data").getPath());
                     model = new OfflineTts(null, config);
                     loaded = voice;
                 }

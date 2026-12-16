@@ -22,6 +22,7 @@ pack tom b158f884eb4231b8dddd372c3dc506949630c992a8e48ca692a90323e8bb4e09
 pack miro 343c3447b7a508d67f24a0c44cfc061a8667d4112b8377cd663ee1bf8ae84c16 high-fp16
 python3 - <<'PY'
 from pathlib import Path
+from hashlib import sha256
 from zipfile import ZipFile, ZIP_DEFLATED
 with ZipFile("app/src/main/assets/piper.zip","w", ZIP_DEFLATED) as z:
     for name in ("siwis","tom","miro"):
@@ -30,7 +31,14 @@ with ZipFile("app/src/main/assets/piper.zip","w", ZIP_DEFLATED) as z:
         z.write(model, name+".onnx")
         z.write(p/"tokens.txt", name+".txt")
         assert (p/"espeak-ng-data"/"phontab").is_file()
-        for f in (p/"espeak-ng-data").rglob("*"):
-            if f.is_file():
-                z.write(f, name+"/"+str(f.relative_to(p)))
+        files = sorted(f for f in (p/"espeak-ng-data").rglob("*") if f.is_file())
+        hashes = {str(f.relative_to(p)): sha256(f.read_bytes()).digest() for f in files}
+        if name == "siwis":
+            reference = hashes
+        elif hashes == reference:
+            z.writestr(name+".shared", "siwis")
+            print("Shared phoneme data:", name)
+            continue
+        for f in files:
+            z.write(f, name+"/"+str(f.relative_to(p)))
 PY
