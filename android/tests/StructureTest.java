@@ -20,7 +20,7 @@ public class StructureTest {
         expect("• Pommes,\n• Poires", "• Pommes,", "• Poires");
         expect("Un texte long qui\ncontinue ici.", "Un texte long qui continue ici.");
         expect("L’\nété arrive.", "L’été arrive.");
-        expect("Le prix est de 3,14 €.Merci.", "Le prix est de 3,14 €.Merci.");
+        expect("Le prix est de 3,14 €.Merci.", "Le prix est de 3,14 €.", "Merci.");
         expect("Va sur https://Site.Exemple.fr puis lis.", "Va sur https://Site.Exemple.fr puis lis.");
         expect("1. Un point\n2. Autre point", "1. Un point","2. Autre point");
         System.out.println("13 structure checks passed");

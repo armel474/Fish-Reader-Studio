@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 /** French sentence boundaries and bounded chunks for Android speech engines. */
 final class SpeechText {
     private static final Pattern END = Pattern.compile(
-            "[.!?…]+(?:[\\s]*[»”\"’)\\]])*(?=\\s|$)|[!?…]+(?=\\p{Lu})|(?<=\\p{Ll})\\.(?=\\p{Lu}\\p{Ll})");
+            "[.!?…]+(?:[\\s]*[»”\"’)\\]])*(?=\\s|$)|[!?…]+(?=\\p{Lu})|(?<=[\\p{Ll}\\p{Sc}%])\\.(?=\\p{Lu}\\p{Ll})");
     private static final Pattern SHORT = Pattern.compile(
             "(?iu)(?:^|\\s)(?:m|mme|mlle|dr|pr|me|st|ste|p|fig|ex|av|env|[a-z])\\.$");
     private static final Pattern LIST = Pattern.compile("^(?:[•▪◦–—-]|\\d+[.)])\\s+");
@@ -55,7 +55,7 @@ final class SpeechText {
                 int end = m.end();
                 if (end < text.length()) {
                     if (SHORT.matcher(text.substring(Math.max(from, end - 10), end)).find()) continue;
-                    if (m.start() == 1 && Character.isDigit(text.charAt(0))) continue;
+                    if (m.start() == 1 && text.charAt(1) == '.' && Character.isDigit(text.charAt(0))) continue;
                     if ((m.group().startsWith("…") || m.group().startsWith("..."))
                             && Character.isLowerCase(text.codePointAt(end + (text.charAt(end)==' ' ? 1 : 0)))) continue;
                     if (text.charAt(end) != ' ' && text.charAt(m.start()) == '.') {
