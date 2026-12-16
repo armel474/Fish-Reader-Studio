@@ -1,4 +1,4 @@
-# FishReader Android — 1.11.0-dev
+# FishReader Android — 1.11.1-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est

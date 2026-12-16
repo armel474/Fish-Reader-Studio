@@ -9,16 +9,13 @@ public class VoicePreview {
     public static void main(String[] args) throws Exception {
         String voice = args[0];
         if (args.length == 1) {
-            List<String> sentences = SpeechText.split("Ce matin, après la pluie, nous sommes sortis marcher. Le parc, encore humide, sentait bon. Tu viens avec nous ?");
+            List<String> sentences = SpeechText.split("Qu’est-ce qu’une agence tout inclus ? ChatGPT peut aider les PME. Est-ce que cette solution convient à une PME ?");
             for (int i=0; i<sentences.size(); i++) {
-                String s = sentences.get(i);
+                String original = sentences.get(i);
+                String s = FrenchPronunciation.speak(original,voice.equals("siwis"));
                 boolean last = i == sentences.size()-1;
-                List<String> parts = PreviousProsody.clauses(s);
-                for (int k=0;k<parts.size();k++) {
-                    String part = parts.get(k);
-                    System.out.println("old|" + PreviousProsody.rate(part,1) + "|" +
-                            (last && k == parts.size()-1 ? 0 : PreviousProsody.pauseMs(part,false,1)) + "|" + part);
-                }
+                System.out.println("before|" + FrenchProsody.rate(voice,original,1) + "|" +
+                        (last ? 0 : FrenchProsody.pauseMs(original,false,1)) + "|" + original);
                 System.out.println("new|" + FrenchProsody.rate(voice,s,1) + "|" +
                         (last ? 0 : FrenchProsody.pauseMs(s,false,1)) + "|" + s);
             }

@@ -9,7 +9,7 @@ for name in ("siwis", "tom", "miro"):
     p = Path("android/build/speech") / name
     command = ["java","-cp","/tmp/voice-preview","app.fishreadv2.VoicePreview",name]
     plan = subprocess.check_output(command,text=True).splitlines()
-    for mode in ("new",):
+    for mode in (("before","new") if name=="siwis" else ("new",)):
         config = so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(
             vits=so.OfflineTtsVitsModelConfig(model=str(next(p.glob("*.onnx"))),
                 tokens=str(p/"tokens.txt"),data_dir=str(p/"espeak-ng-data")),num_threads=3))

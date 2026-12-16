@@ -7,13 +7,21 @@ import java.util.regex.Pattern;
 final class FrenchProsody {
     private static final Pattern CLOSE = Pattern.compile("[\\s»”’\"\\])]+$");
     private static final Pattern OPEN_QUESTION = Pattern.compile(
-            "(?iu)^[«“\"\\s]*(qui|quoi|quand|où|pourquoi|comment|combien|quel(?:le)?s?)\\b");
+            "(?iu)^[«“\"\\s]*(kèsse|qui|quoi|quand|où|pourquoi|comment|combien|quel(?:le)?s?)\\b");
 
     static float rate(String voice, String text, float speed) {
         return rate(text, speed) * ("tom".equals(voice) ? .96f : "miro".equals(voice) ? 1.16f : 1f);
     }
 
     static float[] render(String voice, float[] pcm, int hz, String text, int pause) {
+        if ("siwis".equals(voice) && text.startsWith("Kèsse")) {
+            // Leave a short preroll for the initial plosive on a newly opened track.
+            float[] body = shape(pcm,hz,text,pause);
+            int lead = hz / 16;
+            float[] out = new float[lead+body.length];
+            System.arraycopy(body,0,out,lead,body.length);
+            return out;
+        }
         if (!"tom".equals(voice)) return shape(pcm, hz, text, pause);
         // Tom already inflects strongly. Keep its native pitch and avoid stacking
         // leading silence on top of the preceding sentence's pause.

@@ -476,7 +476,7 @@ public class FishVoiceEngine {
     }
 
     private String spoken(int index) {
-        return sentences[index].replaceAll("https?://\\S+", "lien web").replace('•', ',');
+        return FrenchPronunciation.speak(sentences[index],"piper-siwis".equals(selectedVoice.id));
     }
 
     private void completed(String id) {
@@ -493,7 +493,7 @@ public class FishVoiceEngine {
     private void enqueue(int index, boolean first) {
         if (!isPlaying || index >= sentences.length) return;
         String text = spoken(index);
-        if (first) text = text.substring(queue.offset());
+        if (first && queue.offset() < text.length()) text = text.substring(queue.offset());
         if (selectedVoice.neural()) {
             String id = queue.id(index);
             boolean last = index + 1 == sentences.length;

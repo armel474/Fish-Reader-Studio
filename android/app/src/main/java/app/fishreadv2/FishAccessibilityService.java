@@ -622,7 +622,7 @@ public class FishAccessibilityService extends AccessibilityService {
         for (int i = 0; i < rawNodes.size(); i++) {
             RawNodeBlock candidate = rawNodes.get(i);
             String normCand = normalizeForDedup(candidate.text);
-            if (normCand.length() < 8) {
+            if (normCand.length() < 8 && !FrenchPronunciation.standalone(candidate.text)) {
                 continue;
             }
             boolean handled = false;
@@ -685,6 +685,7 @@ public class FishAccessibilityService extends AccessibilityService {
             return true;
         }
         String t = text.trim();
+        if (FrenchPronunciation.standalone(t)) return false;
         if (t.length() < 6) {
             return true;
         }
