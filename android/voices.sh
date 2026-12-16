@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 base=https://github.com/k2-fsa/sherpa-onnx/releases/download
 mkdir -p app/libs app/src/main/assets build/speech
 fetch() {
-    if ! echo "$2  $3" | sha256sum -c --status 2>/dev/null; then
+    if [ ! -f "$3" ] || ! echo "$2  $3" | sha256sum -c --status 2>/dev/null; then
         curl -fLsS --retry 3 "$base/$1" -o "$3.tmp"
         echo "$2  $3.tmp" | sha256sum -c -
         mv "$3.tmp" "$3"
