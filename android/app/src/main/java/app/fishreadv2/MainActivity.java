@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
             stack(speed, controls, 12);
             sample = action("Écouter un exemple", true, v -> {
                 if (voiceEngine.isPlaying()) voiceEngine.stopAndClear();
-                else voiceEngine.speakText("Le jour se lève sur le fleuve. Au loin, un bateau glisse doucement sur l’eau.");
+                else voiceEngine.speakText("Au bord du fleuve, le vent se lève. Tu entends les vagues ? Écoute… Le calme revient.");
             });
             stack(speed, sample, 12);
             LinearLayout voices = card(root, "Français hors ligne");

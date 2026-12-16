@@ -481,7 +481,9 @@ public class FishVoiceEngine {
         if (first) text = text.substring(queue.offset());
         if (selectedVoice.neural()) {
             String id = queue.id(index);
-            narrator.submit(selectedVoice.id.substring(6), text, speedMultiplier, () -> {
+            boolean last = index + 1 == sentences.length;
+            boolean paragraph = !last && sentenceParagraphIndices[index] != sentenceParagraphIndices[index + 1];
+            narrator.submit(selectedVoice.id.substring(6), text, speedMultiplier, paragraph, last, () -> {
                 if (isPlaying && queue.accepts(id)) { isLoading = false; notifyState(); }
             }, () -> completed(id), () -> {
                 if (isPlaying && (queue.accepts(id) || queue.id(currentIndex + 1).equals(id)))

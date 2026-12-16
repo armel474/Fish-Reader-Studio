@@ -80,9 +80,9 @@ public class FishOverlayService extends Service {
     private int currentUiState = UI_STATE_IDLE_CIRCLE;
     private List<FishAccessibilityService.ScreenBlock> currentBlocks = new ArrayList<>();
     private int activeParagraphIndex = -1;
-    private float scanBeamProgress = -1.0f;
 
-    private ValueAnimator scanAnimator;
+
+
     private ValueAnimator pulseAnimator;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ScanSession scanSession = new ScanSession();
@@ -508,7 +508,7 @@ public class FishOverlayService extends Service {
         }
         currentUiState = state;
         if (idleCircleView == null || verticalPillView == null || configPanelView == null) return;
-        idleCircleView.setVisibility(state == UI_STATE_IDLE_CIRCLE || state == UI_STATE_SCAN_SELECT ? View.VISIBLE : View.GONE);
+        idleCircleView.setVisibility(state == UI_STATE_IDLE_CIRCLE ? View.VISIBLE : View.GONE);
         verticalPillView.setVisibility(state == UI_STATE_VERTICAL_PILL ? View.VISIBLE : View.GONE);
         configPanelView.setVisibility(state == UI_STATE_CONFIG_PANEL ? View.VISIBLE : View.GONE);
         if (screenCanvasView != null) screenCanvasView.setVisibility(state == UI_STATE_CONFIG_PANEL ? View.INVISIBLE : View.VISIBLE);
@@ -696,7 +696,8 @@ public class FishOverlayService extends Service {
         try {
             this.windowManager.addView(this.screenCanvasView, this.screenCanvasParams);
             this.screenCanvasAttached = true;
-            startScanWaveAnimation();
+            screenCanvasView.setAlpha(.3f);
+            screenCanvasView.animate().alpha(1f).setDuration(170L).start();
         } catch (Throwable ignored) {
             this.screenCanvasAttached = false;
         }
@@ -717,14 +718,6 @@ public class FishOverlayService extends Service {
     }
 
     private void detachScreenCanvasOverlay() {
-        if (this.scanAnimator != null) {
-            try {
-                this.scanAnimator.cancel();
-            } catch (Throwable ignored) {
-            }
-            this.scanAnimator = null;
-        }
-        this.scanBeamProgress = -1.0f;
         if (this.screenCanvasAttached && this.screenCanvasView != null) {
             try {
                 this.windowManager.removeView(this.screenCanvasView);
@@ -733,34 +726,6 @@ public class FishOverlayService extends Service {
         }
         this.screenCanvasAttached = false;
         this.screenCanvasView = null;
-    }
-
-    private void startScanWaveAnimation() {
-        if (this.scanAnimator != null) {
-            this.scanAnimator.cancel();
-        }
-        this.scanBeamProgress = 0.0f;
-        this.scanAnimator = ValueAnimator.ofFloat(0.0f, 1.0f);
-        this.scanAnimator.setDuration(450L);
-        this.scanAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-            @Override
-            public void onAnimationUpdate(ValueAnimator animation) {
-                FishOverlayService.this.scanBeamProgress = (Float) animation.getAnimatedValue();
-                if (FishOverlayService.this.screenCanvasView != null) {
-                    FishOverlayService.this.screenCanvasView.invalidate();
-                }
-            }
-        });
-        this.scanAnimator.start();
-        this.mainHandler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                FishOverlayService.this.scanBeamProgress = -1.0f;
-                if (FishOverlayService.this.screenCanvasView != null) {
-                    FishOverlayService.this.screenCanvasView.invalidate();
-                }
-            }
-        }, 470L);
     }
 
     private void startReadingFromParagraph(int index) {
@@ -1020,171 +985,128 @@ public class FishOverlayService extends Service {
     private class ScreenCanvasOverlayView extends View {
         private float gestureStartY;
         private boolean swiped;
-        private final Paint scrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint frameFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint frameStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint activeFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint activeStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint badgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint badgeTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint bannerBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint bannerBtnPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint scanLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
+        private boolean toolbarBelow;
+        private final Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint lettering = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bannerRect = new RectF();
         private final RectF readAllBtnRect = new RectF();
         private final RectF closeScanBtnRect = new RectF();
+        private final RectF frame = new RectF();
+        private final int[] origin = new int[2];
+        private final float density = getResources().getDisplayMetrics().density;
+        private final List<RectF> frames = new ArrayList<>();
+        private final boolean dark;
+        private android.graphics.Shader shine;
 
         ScreenCanvasOverlayView(Context context) {
             super(context);
-            this.scrimPaint.setColor(Color.parseColor("#18000000"));
-
-            this.frameFillPaint.setStyle(Paint.Style.FILL);
-            this.frameFillPaint.setColor(Color.parseColor("#241F5F63"));
-
-            this.frameStrokePaint.setStyle(Paint.Style.STROKE);
-            this.frameStrokePaint.setStrokeWidth(FishOverlayService.this.dp(2));
-            this.frameStrokePaint.setColor(Color.parseColor("#D91F5F63"));
-
-            this.activeFillPaint.setStyle(Paint.Style.FILL);
-            this.activeFillPaint.setColor(Color.parseColor("#281F5F63"));
-
-            this.activeStrokePaint.setStyle(Paint.Style.STROKE);
-            this.activeStrokePaint.setStrokeWidth(FishOverlayService.this.dp(3));
-            this.activeStrokePaint.setColor(Color.parseColor("#1F5F63"));
-
-            this.badgePaint.setStyle(Paint.Style.FILL);
-            this.badgePaint.setColor(Color.parseColor("#1F5F63"));
-
-            this.badgeTextPaint.setColor(Color.WHITE);
-            this.badgeTextPaint.setTextSize(FishOverlayService.this.dp(11));
-            this.badgeTextPaint.setTypeface(Typeface.DEFAULT_BOLD);
-            this.badgeTextPaint.setTextAlign(Paint.Align.CENTER);
-
-            this.bannerBgPaint.setStyle(Paint.Style.FILL);
-            this.bannerBgPaint.setColor(Color.parseColor("#EC141311"));
-
-            this.bannerBtnPaint.setStyle(Paint.Style.FILL);
-            this.bannerBtnPaint.setColor(Color.parseColor("#1F5F63"));
-
-            this.scanLinePaint.setStyle(Paint.Style.FILL);
-            this.scanLinePaint.setColor(Color.parseColor("#996EE7B7"));
+            dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            lettering.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            lettering.setTextAlign(Paint.Align.CENTER);
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeCap(Paint.Cap.ROUND);
         }
 
-        private Rect localBounds(Rect screenBounds) {
-            int[] location = new int[2];
-            getLocationOnScreen(location);
-            Rect bounds = new Rect(screenBounds);
-            bounds.offset(-location[0], -location[1]);
-            return bounds;
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            int width = getWidth();
-            int height = getHeight();
-
-            if (FishOverlayService.this.scanBeamProgress >= 0.0f && FishOverlayService.this.scanBeamProgress <= 1.0f) {
-                float beamY = FishOverlayService.this.scanBeamProgress * height;
-                canvas.drawRect(
-                        0.0f,
-                        Math.max(0.0f, beamY - FishOverlayService.this.dp(18)),
-                        width,
-                        Math.min(height, beamY + FishOverlayService.this.dp(6)),
-                        this.scanLinePaint
-                );
+        private void layoutFrames() {
+            getLocationOnScreen(origin);
+            frames.clear();
+            for (FishAccessibilityService.ScreenBlock block : currentBlocks) {
+                RectF r = new RectF(block.bounds);
+                r.offset(-origin[0], -origin[1]);
+                r.inset(-dp(3), 0);
+                r.left = Math.max(dp(2), r.left);
+                r.right = Math.min(getWidth()-dp(2), r.right);
+                frames.add(r);
             }
-
-            if (FishOverlayService.this.currentUiState != UI_STATE_SCAN_SELECT) {
-                if ((FishOverlayService.this.currentUiState == UI_STATE_VERTICAL_PILL
-                        || FishOverlayService.this.currentUiState == UI_STATE_CONFIG_PANEL)
-                        && FishOverlayService.this.activeParagraphIndex >= 0
-                        && FishOverlayService.this.activeParagraphIndex < FishOverlayService.this.currentBlocks.size()) {
-                    FishAccessibilityService.ScreenBlock active = FishOverlayService.this.currentBlocks.get(
-                            FishOverlayService.this.activeParagraphIndex
-                    );
-                    Rect activeBounds = localBounds(active.bounds);
-                    RectF rect = new RectF(
-                            Math.max(FishOverlayService.this.dp(4), activeBounds.left - FishOverlayService.this.dp(5)),
-                            Math.max(FishOverlayService.this.dp(36), activeBounds.top - FishOverlayService.this.dp(4)),
-                            Math.min(width - FishOverlayService.this.dp(4), activeBounds.right + FishOverlayService.this.dp(5)),
-                            Math.min(height - FishOverlayService.this.dp(8), activeBounds.bottom + FishOverlayService.this.dp(4))
-                    );
-                    canvas.drawRoundRect(rect, FishOverlayService.this.dp(10), FishOverlayService.this.dp(10), this.activeFillPaint);
-                    canvas.drawRoundRect(rect, FishOverlayService.this.dp(10), FishOverlayService.this.dp(10), this.activeStrokePaint);
+            // Share the gap between neighbours, leaving a sliver of clear paper.
+            for (RectF r : frames) {
+                float above = dp(2), below = dp(2);
+                for (RectF other : frames) {
+                    if (other == r || other.left >= r.right || other.right <= r.left) continue;
+                    if (other.bottom <= r.top) above = Math.min(above,(r.top-other.bottom)/2f-density);
+                    if (other.top >= r.bottom) below = Math.min(below,(other.top-r.bottom)/2f-density);
                 }
-                return;
+                r.top -= above;
+                r.bottom += below;
             }
+        }
 
-            canvas.drawRect(0.0f, 0.0f, width, height, this.scrimPaint);
-
-            for (int i = 0; i < FishOverlayService.this.currentBlocks.size(); i++) {
-                FishAccessibilityService.ScreenBlock block = FishOverlayService.this.currentBlocks.get(i);
-                Rect blockBounds = localBounds(block.bounds);
-                RectF rect = new RectF(
-                        Math.max(FishOverlayService.this.dp(6), blockBounds.left - FishOverlayService.this.dp(4)),
-                        Math.max(FishOverlayService.this.dp(76), blockBounds.top - FishOverlayService.this.dp(3)),
-                        Math.min(width - FishOverlayService.this.dp(6), blockBounds.right + FishOverlayService.this.dp(4)),
-                        Math.min(height - FishOverlayService.this.dp(12), blockBounds.bottom + FishOverlayService.this.dp(3))
-                );
-                canvas.drawRoundRect(rect, FishOverlayService.this.dp(10), FishOverlayService.this.dp(10), this.frameFillPaint);
-                canvas.drawRoundRect(rect, FishOverlayService.this.dp(10), FishOverlayService.this.dp(10), this.frameStrokePaint);
-
-                float r = FishOverlayService.this.dp(11);
-                float cx = rect.left + r + FishOverlayService.this.dp(4);
-                float cy = rect.top + r + FishOverlayService.this.dp(4);
-                canvas.drawCircle(cx, cy, r, this.badgePaint);
-                canvas.drawText(String.valueOf(i + 1), cx, cy + FishOverlayService.this.dp(4), this.badgeTextPaint);
+        private void drawGlass(Canvas c, RectF rect, boolean focus) {
+            if (rect.isEmpty() || rect.bottom < 0 || rect.top > getHeight()) return;
+            float radius = Math.min(dp(9), rect.height() * .32f);
+            glass.setColor(focus ? 0x302DC9AD : 0x0C52B9AC);
+            c.drawRoundRect(rect,radius,radius,glass);
+            edge.setStrokeWidth(Math.max(1f,density * (focus ? 1.05f : .65f)));
+            edge.setColor(focus ? 0xD4229E92 : dark ? 0x887BC7BF : 0x69327F79);
+            c.drawRoundRect(rect,radius,radius,edge);
+            frame.set(rect);
+            frame.inset(density,density);
+            edge.setStrokeWidth(Math.max(1f,density*.5f));
+            edge.setColor(0x56FFFFFF);
+            if (!frame.isEmpty()) c.drawRoundRect(frame,radius,radius,edge);
+            if (focus) {
+                edge.setStrokeWidth(dp(3));
+                edge.setColor(0xFF229E92);
+                float x = Math.max(density*2,rect.left-dp(3));
+                c.drawLine(x,rect.top+radius,x,rect.bottom-radius,edge);
             }
+        }
 
-            this.bannerRect.set(
-                    FishOverlayService.this.dp(12),
-                    FishOverlayService.this.dp(38),
-                    width - FishOverlayService.this.dp(12),
-                    FishOverlayService.this.dp(86)
-            );
-            canvas.drawRoundRect(this.bannerRect, FishOverlayService.this.dp(16), FishOverlayService.this.dp(16), this.bannerBgPaint);
+        private void drawBar(Canvas c) {
+            int w = getWidth();
+            int barWidth = Math.min(w - dp(20), dp(342));
+            android.view.WindowInsets insets = getRootWindowInsets();
+            float top = Math.max(dp(10), (insets == null ? dp(30) : insets.getSystemWindowInsetTop()) + dp(8));
+            float bottom = getHeight() - (insets == null ? dp(34) : insets.getSystemWindowInsetBottom()) - dp(8);
+            float y = toolbarBelow ? bottom - dp(52) : top;
+            bannerRect.set((w-barWidth)/2f,y,(w+barWidth)/2f,y+dp(52));
+            if (shine == null) shine = new android.graphics.LinearGradient(0,0,0,dp(52),
+                    0xF1395053,0xF5183034,android.graphics.Shader.TileMode.CLAMP);
+            c.save();
+            c.translate(0,y);
+            frame.set(bannerRect);
+            frame.offset(0,-y);
+            glass.setShader(shine);
+            c.drawRoundRect(frame,dp(26),dp(26),glass);
+            glass.setShader(null);
+            edge.setColor(0x88FFFFFF);
+            edge.setStrokeWidth(Math.max(1f,density*.75f));
+            c.drawRoundRect(frame,dp(26),dp(26),edge);
+            c.restore();
+            float cy = bannerRect.centerY();
+            closeScanBtnRect.set(bannerRect.right-dp(48),y,bannerRect.right,y+dp(52));
+            readAllBtnRect.set(closeScanBtnRect.left-dp(92),y,closeScanBtnRect.left,y+dp(52));
+            frame.set(readAllBtnRect);
+            frame.inset(dp(1),dp(7));
+            glass.setColor(0xFFD1F4E9);
+            c.drawRoundRect(frame,dp(19),dp(19),glass);
+            lettering.setColor(0xFF123F40);
+            lettering.setTextSize(dp(13));
+            float baseline = cy-(lettering.ascent()+lettering.descent())/2;
+            c.drawText("Tout lire",readAllBtnRect.centerX(),baseline,lettering);
+            lettering.setColor(Color.WHITE);
+            float space = readAllBtnRect.left-bannerRect.left;
+            String title = lettering.measureText("Choisis un passage") + dp(20) < space ? "Choisis un passage" : "Sélection";
+            if (space > lettering.measureText(title)) c.drawText(title,bannerRect.left+space/2,baseline,lettering);
+            float x = closeScanBtnRect.centerX();
+            edge.setStrokeWidth(1.6f*density);
+            edge.setColor(0xFFFFFFFF);
+            c.drawLine(x-dp(5),cy-dp(5),x+dp(5),cy+dp(5),edge);
+            c.drawLine(x-dp(5),cy+dp(5),x+dp(5),cy-dp(5),edge);
+        }
 
-            this.badgeTextPaint.setTextAlign(Paint.Align.LEFT);
-            this.badgeTextPaint.setTextSize(FishOverlayService.this.dp(12));
-            canvas.drawText(
-                    "Choisis un paragraphe",
-                    this.bannerRect.left + FishOverlayService.this.dp(14),
-                    this.bannerRect.centerY() + FishOverlayService.this.dp(4),
-                    this.badgeTextPaint
-            );
-
-            this.readAllBtnRect.set(
-                    this.bannerRect.right - FishOverlayService.this.dp(126),
-                    this.bannerRect.top + FishOverlayService.this.dp(8),
-                    this.bannerRect.right - FishOverlayService.this.dp(44),
-                    this.bannerRect.bottom - FishOverlayService.this.dp(8)
-            );
-            canvas.drawRoundRect(this.readAllBtnRect, FishOverlayService.this.dp(10), FishOverlayService.this.dp(10), this.bannerBtnPaint);
-
-            this.badgeTextPaint.setTextAlign(Paint.Align.CENTER);
-            this.badgeTextPaint.setTextSize(FishOverlayService.this.dp(11));
-            canvas.drawText(
-                    "▶ Tout lire",
-                    this.readAllBtnRect.centerX(),
-                    this.readAllBtnRect.centerY() + FishOverlayService.this.dp(4),
-                    this.badgeTextPaint
-            );
-
-            this.closeScanBtnRect.set(
-                    this.bannerRect.right - FishOverlayService.this.dp(38),
-                    this.bannerRect.top + FishOverlayService.this.dp(8),
-                    this.bannerRect.right - FishOverlayService.this.dp(8),
-                    this.bannerRect.bottom - FishOverlayService.this.dp(8)
-            );
-            canvas.drawRoundRect(this.closeScanBtnRect, FishOverlayService.this.dp(10), FishOverlayService.this.dp(10), this.badgePaint);
-            canvas.drawText(
-                    "✕",
-                    this.closeScanBtnRect.centerX(),
-                    this.closeScanBtnRect.centerY() + FishOverlayService.this.dp(4),
-                    this.badgeTextPaint
-            );
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (frames.size() != currentBlocks.size()) layoutFrames();
+            if (currentUiState == UI_STATE_SCAN_SELECT) {
+                for (RectF rect : frames) drawGlass(canvas,rect,false);
+                drawBar(canvas);
+            } else if (currentUiState == UI_STATE_VERTICAL_PILL && activeParagraphIndex >= 0
+                    && activeParagraphIndex < frames.size()) {
+                drawGlass(canvas,frames.get(activeParagraphIndex),true);
+            }
         }
 
         @Override
@@ -1222,6 +1144,12 @@ public class FishOverlayService extends Service {
             }
             if (this.readAllBtnRect.contains(x, y)) {
                 FishOverlayService.this.startReadingFromParagraph(0);
+                return true;
+            }
+
+            if (bannerRect.contains(x,y)) {
+                toolbarBelow = !toolbarBelow;
+                invalidate();
                 return true;
             }
 

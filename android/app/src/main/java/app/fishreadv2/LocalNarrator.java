@@ -57,7 +57,7 @@ final class LocalNarrator {
         return root;
     }
 
-    void submit(String voice, String text, float speed, Runnable start, Runnable done, Runnable error) {
+    void submit(String voice, String text, float speed, boolean paragraph, boolean lastSentence, Runnable start, Runnable done, Runnable error) {
         long token = generation;
         WORK.execute(() -> {
             if (generation != token) return;
@@ -75,8 +75,28 @@ final class LocalNarrator {
                     loaded = voice;
                 }
                 if (generation != token) return;
-                GeneratedAudio audio = model.generate(text, 0, speed);
-                if (audio.getSamples().length == 0) throw new IllegalStateException();
+                java.util.List<String> clauses = FrenchProsody.clauses(text);
+                java.util.List<float[]> pieces = new java.util.ArrayList<>();
+                int count = 0, hz = 0;
+                for (int i = 0; i < clauses.size(); i++) {
+                    if (generation != token) return;
+                    String part = clauses.get(i);
+                    GeneratedAudio raw = model.generate(part, 0, FrenchProsody.rate(part, speed));
+                    if (raw.getSamples().length == 0) throw new IllegalStateException();
+                    hz = raw.getSampleRate();
+                    boolean end = i == clauses.size() - 1;
+                    int pause = end && lastSentence ? 0 : FrenchProsody.pauseMs(part, end && paragraph, speed);
+                    float[] shaped = FrenchProsody.shape(raw.getSamples(), hz, part, pause);
+                    pieces.add(shaped);
+                    count += shaped.length;
+                }
+                float[] samples = new float[count];
+                int cursor = 0;
+                for (float[] piece : pieces) {
+                    System.arraycopy(piece, 0, samples, cursor, piece.length);
+                    cursor += piece.length;
+                }
+                GeneratedAudio audio = new GeneratedAudio(samples, hz);
                 MAIN.post(() -> {
                     if (generation != token) return;
                     if (track == null) play(audio, start, done, error);

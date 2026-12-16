@@ -1,4 +1,4 @@
-# FishReader Android — 1.6.1-dev
+# FishReader Android — 1.7.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -121,3 +121,18 @@ du moteur et des données eSpeak NG.
 Tester chaque voix en mode avion, les changements de vitesse, les sauts rapides
 et l’arrêt pendant le chargement. Le test de synthèse Linux vérifie les modèles.
 Il ne mesure pas le temps de démarrage ni le fonctionnement audio du téléphone.
+
+## Lecture et sélection 1.7
+
+- Les voix intégrées utilisent des pauses minimales modulées par le débit et
+  réduites du silence déjà présent en fin d’extrait. Un changement de paragraphe
+  laisse au moins 440 ms à vitesse normale. Les virgules des courtes énumérations
+  restent gérées par le modèle. Les questions fermées reçoivent une légère
+  montée finale et les affirmations une retombée. Les voix Android conservent
+  leur propre interprétation de la ponctuation.
+- En sélection, la bulle et les numéros disparaissent. Toucher un passage
+  commence la lecture. Toucher le titre de la barre la déplace en bas ou en haut
+  pour dégager le texte. Les cadres utilisent des reflets translucides, sans flou.
+- Vérifier sur téléphone les listes serrées, la lecture à débit élevé, le thème
+  sombre et la sélection près de la barre. Les extraits comparatifs de la CI
+  utilisent les modèles Linux et le même traitement Java que le téléphone.

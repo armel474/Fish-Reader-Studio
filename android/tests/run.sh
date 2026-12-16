@@ -21,3 +21,7 @@ java com.sun.tools.javac.Main -d "$test_output" \
   "$project_root/app/src/main/java/app/fishreadv2/BubbleSize.java" \
   "$project_root/tests/BubbleSizeTest.java"
 java -cp "$test_output" app.fishreadv2.BubbleSizeTest
+java com.sun.tools.javac.Main -d "$test_output" \
+  "$project_root/app/src/main/java/app/fishreadv2/FrenchProsody.java" \
+  "$project_root/tests/ProsodyTest.java"
+java -cp "$test_output" app.fishreadv2.ProsodyTest

@@ -12,13 +12,28 @@ for name in ("siwis", "tom"):
         vits=so.OfflineTtsVitsModelConfig(model=str(next(p.glob("*.onnx"))),
             tokens=str(p/"tokens.txt"),data_dir=str(p/"espeak-ng-data")),num_threads=2))
     engine = so.OfflineTts(config)
-    start = time.monotonic()
-    audio = engine.generate("Le jour se lève sur le fleuve. Au loin, un bateau glisse doucement sur l’eau.", sid=0, speed=1.0)
-    duration = len(audio.samples)/audio.sample_rate
-    peak = max(abs(float(v)) for v in audio.samples)
-    assert 2 < duration < 20 and 0.01 < peak < 5
-    print(f"{name}: {duration:.2f}s, peak {peak:.2f}, generation {time.monotonic()-start:.2f}s")
-    with wave.open(name+".wav", "wb") as out:
-        out.setparams((1,2,audio.sample_rate,0,"NONE","NONE"))
-        out.writeframes(array.array("h",(int(max(-1,min(1,v))*32767) for v in audio.samples)).tobytes())
+    import numpy as np
+    import subprocess
+    command = ["java","-cp","/tmp/voice-preview","app.fishreadv2.VoicePreview"]
+    plan = subprocess.check_output(command,text=True).splitlines()
+    for mode in (["old","new"] if name=="siwis" else ["new"]):
+        pieces = []
+        for line in plan:
+            current, speed, pause, text = line.split("|")
+            if current != mode: continue
+            audio = engine.generate(text, sid=0, speed=float(speed))
+            pcm = np.asarray(audio.samples,dtype="<f4")
+            hz = audio.sample_rate
+            if mode == "new":
+                processed = subprocess.check_output(command+[str(hz),text,pause], input=pcm.tobytes())
+                pcm = np.frombuffer(processed,dtype="<f4")
+            assert len(pcm)>0 and np.isfinite(pcm).all() and np.max(np.abs(pcm)) > .005
+            pieces.append(pcm)
+        full = np.concatenate(pieces)
+        duration = len(full)/hz
+        assert 2 < duration < 30
+        print(f"{name} {mode} {duration:.2f}s, peak {np.max(np.abs(full)):.2f}")
+        with wave.open(name+"-"+mode+".wav", "wb") as out:
+            out.setparams((1,2,hz,0,"NONE","NONE"))
+            out.writeframes((full.clip(-1,1)*32767).astype("<i2").tobytes())
     del engine
