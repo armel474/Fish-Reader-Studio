@@ -294,7 +294,7 @@ public class FishVoiceEngine {
         syncSpeedFromPrefs();
         stopOtherInstances();
         String effective = rawText.trim();
-        String[] paragraphs = effective.split("\\n\\s*\\n|\\n");
+        List<String> paragraphs = SpeechText.paragraphs(effective);
         List<String> flatSentences = new ArrayList<>();
         List<Integer> flatParaIndices = new ArrayList<>();
         int pIdx = 0;

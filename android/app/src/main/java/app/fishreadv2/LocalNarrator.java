@@ -68,6 +68,10 @@ final class LocalNarrator {
                     releaseModel();
                     OfflineTtsConfig config = new OfflineTtsConfig();
                     config.getModel().setNumThreads(3);
+                    if ("tom".equals(voice)) {
+                        config.getModel().getVits().setNoiseScaleW(.48f);
+                        config.setSilenceScale(.55f);
+                    }
                     config.getModel().getVits().setModel(new File(dir, voice+".onnx").getPath());
                     config.getModel().getVits().setTokens(new File(dir, voice+".txt").getPath());
                     config.getModel().getVits().setDataDir(new File(dir, voice+"/espeak-ng-data").getPath());
@@ -75,28 +79,13 @@ final class LocalNarrator {
                     loaded = voice;
                 }
                 if (generation != token) return;
-                java.util.List<String> clauses = FrenchProsody.clauses(text);
-                java.util.List<float[]> pieces = new java.util.ArrayList<>();
-                int count = 0, hz = 0;
-                for (int i = 0; i < clauses.size(); i++) {
-                    if (generation != token) return;
-                    String part = clauses.get(i);
-                    GeneratedAudio raw = model.generate(part, 0, FrenchProsody.rate(part, speed));
-                    if (raw.getSamples().length == 0) throw new IllegalStateException();
-                    hz = raw.getSampleRate();
-                    boolean end = i == clauses.size() - 1;
-                    int pause = end && lastSentence ? 0 : FrenchProsody.pauseMs(part, end && paragraph, speed);
-                    float[] shaped = FrenchProsody.shape(raw.getSamples(), hz, part, pause);
-                    pieces.add(shaped);
-                    count += shaped.length;
-                }
-                float[] samples = new float[count];
-                int cursor = 0;
-                for (float[] piece : pieces) {
-                    System.arraycopy(piece, 0, samples, cursor, piece.length);
-                    cursor += piece.length;
-                }
-                GeneratedAudio audio = new GeneratedAudio(samples, hz);
+                GeneratedAudio raw = model.generate(text, 0, FrenchProsody.rate(voice, text, speed));
+                if (generation != token) return;
+                if (raw.getSamples().length == 0) throw new IllegalStateException();
+                int hz = raw.getSampleRate();
+                int pause = lastSentence ? 0 : FrenchProsody.pauseMs(text, paragraph, speed);
+                float[] pcm = FrenchProsody.render(voice, raw.getSamples(), hz, text, pause);
+                GeneratedAudio audio = new GeneratedAudio(pcm, hz);
                 MAIN.post(() -> {
                     if (generation != token) return;
                     if (track == null) play(audio, start, done, error);

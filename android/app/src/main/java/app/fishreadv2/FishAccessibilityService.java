@@ -329,6 +329,30 @@ public class FishAccessibilityService extends AccessibilityService {
         }
     }
 
+    // Reassemble nearby, aligned line fragments before selection and scroll deduplication.
+    static List<ScreenBlock> reflow(List<ScreenBlock> blocks, float density) {
+        List<ScreenBlock> result = new ArrayList<>();
+        for (ScreenBlock block : blocks) {
+            int index = result.size()-1;
+            if (index >= 0) {
+                ScreenBlock previous = result.get(index);
+                Rect a = previous.bounds, b = block.bounds;
+                int gap = b.top-a.bottom;
+                if (gap >= -2*density && gap <= 7*density && Math.abs(a.left-b.left) <= 10*density
+                        && b.right > a.left && a.right > b.left
+                        && SpeechText.continues(previous.text, block.text)) {
+                    String combined = SpeechText.join(previous.text, block.text);
+                    Rect bounds = new Rect(a);
+                    bounds.union(b);
+                    result.set(index,new ScreenBlock(combined,bounds,SpeechText.split(combined)));
+                    continue;
+                }
+            }
+            result.add(block);
+        }
+        return result;
+    }
+
     /** Called only after FishReader's own windows have been hidden. */
     public void captureScreen(CaptureCallback callback) {
         if (getPackageName().equals(getForegroundPackage())) {
@@ -344,7 +368,7 @@ public class FishAccessibilityService extends AccessibilityService {
             }
         }
         if (!blocks.isEmpty() && !coarseBounds) {
-            callback.onCaptured(blocks);
+            callback.onCaptured(reflow(blocks, getResources().getDisplayMetrics().density));
             return;
         }
         if (ocrScanner == null) ocrScanner = new ScreenOcrScanner(this);

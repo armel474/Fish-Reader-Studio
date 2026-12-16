@@ -25,3 +25,5 @@ java com.sun.tools.javac.Main -d "$test_output" \
   "$project_root/app/src/main/java/app/fishreadv2/FrenchProsody.java" \
   "$project_root/tests/ProsodyTest.java"
 java -cp "$test_output" app.fishreadv2.ProsodyTest
+java com.sun.tools.javac.Main -cp "$test_output" -d "$test_output" "$project_root/tests/StructureTest.java"
+java -cp "$test_output" app.fishreadv2.StructureTest

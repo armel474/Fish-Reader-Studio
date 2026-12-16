@@ -7,25 +7,67 @@ import java.util.regex.Pattern;
 
 /** French sentence boundaries and bounded chunks for Android speech engines. */
 final class SpeechText {
-    private static final Pattern END = Pattern.compile("[.!?…]+[»”\"’)]*(?=\\s|$)");
+    private static final Pattern END = Pattern.compile(
+            "[.!?…]+(?:[\\s]*[»”\"’)\\]])*(?=\\s|$)|[!?…]+(?=\\p{Lu})|(?<=\\p{Ll})\\.(?=\\p{Lu}\\p{Ll})");
     private static final Pattern SHORT = Pattern.compile(
             "(?iu)(?:^|\\s)(?:m|mme|mlle|dr|pr|me|st|ste|p|fig|ex|av|env|[a-z])\\.$");
+    private static final Pattern LIST = Pattern.compile("^(?:[•▪◦–—-]|\\d+[.)])\\s+");
+    private static final Pattern SOFT_BREAK = Pattern.compile("[,;:](?=\\s)");
     static final int LIMIT = 320;
+
+    static boolean continues(String left, String right) {
+        left = left.trim();
+        right = right.trim();
+        if (left.isEmpty() || right.isEmpty() || LIST.matcher(right).find()) return false;
+        if (left.endsWith(",") || left.endsWith(";")) return true;
+        if (!Character.isLowerCase(right.codePointAt(0))) return false;
+        int last = left.codePointBefore(left.length());
+        return Character.isLetterOrDigit(last) || last == '’' || last == '\'' || last == '-';
+    }
+
+    static String join(String a, String b) {
+        return a + (a.endsWith("-") || a.endsWith("’") || a.endsWith("'") ? "" : " ") + b;
+    }
+
+    static List<String> paragraphs(String raw) {
+        List<String> result = new ArrayList<>();
+        boolean blank = true;
+        for (String line : raw.split("\\r?\\n")) {
+            String text = line.trim();
+            if (text.isEmpty()) { blank = true; continue; }
+            int i = result.size()-1;
+            if (!blank && continues(result.get(i), text)) result.set(i, join(result.get(i), text));
+            else result.add(text);
+            blank = false;
+        }
+        return result;
+    }
 
     static List<String> split(String raw) {
         List<String> result = new ArrayList<>();
         if (raw == null) return result;
-        String text = raw.replace('\u00a0', ' ').replace('\u202f', ' ')
-                .replaceAll("\\s+", " ").trim();
-        Matcher m = END.matcher(text);
-        int from = 0;
-        while (m.find()) {
-            int end = m.end();
-            if (end < text.length() && SHORT.matcher(text.substring(Math.max(from, end - 10), end)).find()) continue;
-            add(result, text.substring(from, end).trim());
-            from = end;
+        for (String paragraph : paragraphs(raw)) {
+            String text = paragraph.replace('\u00a0', ' ').replace('\u202f', ' ')
+                    .replaceAll("\\s+", " ").replaceAll("\\s+([,.])", "$1").trim();
+            Matcher m = END.matcher(text);
+            int from = 0;
+            while (m.find()) {
+                int end = m.end();
+                if (end < text.length()) {
+                    if (SHORT.matcher(text.substring(Math.max(from, end - 10), end)).find()) continue;
+                    if (m.start() == 1 && Character.isDigit(text.charAt(0))) continue;
+                    if ((m.group().startsWith("…") || m.group().startsWith("..."))
+                            && Character.isLowerCase(text.codePointAt(end + (text.charAt(end)==' ' ? 1 : 0)))) continue;
+                    if (text.charAt(end) != ' ' && text.charAt(m.start()) == '.') {
+                        String token = text.substring(text.lastIndexOf(' ', m.start())+1,end);
+                        if (token.contains("/") || token.contains("@") || token.indexOf('.') < token.length()-1) continue;
+                    }
+                }
+                add(result, text.substring(from, end).trim());
+                from = end;
+            }
+            add(result, text.substring(from).trim());
         }
-        add(result, text.substring(from).trim());
         return result;
     }
 
@@ -33,6 +75,8 @@ final class SpeechText {
         int start = 0;
         while (part.length() - start > LIMIT) {
             int end = part.lastIndexOf(' ', start + LIMIT);
+            Matcher breakAt = SOFT_BREAK.matcher(part).region(start + LIMIT / 2, start + LIMIT);
+            while (breakAt.find()) end = breakAt.end();
             if (end <= start + LIMIT / 2) end = start + LIMIT;
             if (Character.isLowSurrogate(part.charAt(end))) end--;
             out.add(part.substring(start, end).trim());

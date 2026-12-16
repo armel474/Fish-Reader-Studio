@@ -57,7 +57,7 @@ jobs:
         run: cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         with:
-          name: FishReader-1.7.0-dev-debug
+          name: FishReader-1.8.0-dev-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -65,7 +65,7 @@ jobs:
       - name: Test French synthesis
         run: |
           python3 -m pip install 'sherpa-onnx==1.12.26' numpy
-          javac -d /tmp/voice-preview android/app/src/main/java/app/fishreadv2/{SpeechText,FrenchProsody}.java android/tests/VoicePreview.java
+          javac -d /tmp/voice-preview android/app/src/main/java/app/fishreadv2/{SpeechText,FrenchProsody}.java android/tests/{PreviousProsody,VoicePreview}.java
           python3 android/samples.py
       - uses: actions/upload-artifact@v4
         with:

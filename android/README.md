@@ -1,4 +1,4 @@
-# FishReader Android — 1.7.0-dev
+# FishReader Android — 1.8.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -136,3 +136,17 @@ Il ne mesure pas le temps de démarrage ni le fonctionnement audio du téléphon
 - Vérifier sur téléphone les listes serrées, la lecture à débit élevé, le thème
   sombre et la sélection près de la barre. Les extraits comparatifs de la CI
   utilisent les modèles Linux et le même traitement Java que le téléphone.
+
+## Lecture par phrase 1.8
+
+Les virgules, deux-points et points-virgules restent dans la phrase transmise à
+Piper. Les phrases de plus de 320 caractères sont coupées de préférence après
+une ponctuation intermédiaire. Les lignes proches et alignées qui paraissent
+continuer la même phrase sont regroupées avant la sélection. Les espacements et
+les listes restent des indices, une page complexe peut nécessiter une vérification.
+
+Tom conserve sa hauteur native et utilise une variation de durée réduite et un
+débit de base légèrement ralenti. Siwis garde ses inflexions de la 1.7.
+Comparer à vitesse égale avec le bouton de démonstration. Les quatre extraits
+de validation reproduisent la synthèse Linux des versions 1.7 et 1.8, sans
+simuler la latence de lecture du téléphone.

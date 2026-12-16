@@ -1,34 +1,27 @@
 package app.fishreadv2;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Each clause stays inside its original seekable sentence. */
+/** Internal punctuation stays with the voice model for the entire sentence. */
 final class FrenchProsody {
-    private static final Pattern BREAK = Pattern.compile("[,;:](?=\\s+\\S)");
     private static final Pattern CLOSE = Pattern.compile("[\\s»”’\"\\])]+$");
     private static final Pattern OPEN_QUESTION = Pattern.compile(
             "(?iu)^[«“\"\\s]*(qui|quoi|quand|où|pourquoi|comment|combien|quel(?:le)?s?)\\b");
 
-    static List<String> clauses(String text) {
-        List<String> parts = new ArrayList<>();
-        Matcher m = BREAK.matcher(text);
-        int from = 0;
-        while (m.find()) {
-            String part = text.substring(from, m.end()).trim();
-            String rest = text.substring(m.end()).trim();
-            if (part.length() < 3 || rest.length() < 3) continue;
-            if (text.charAt(m.start()) == ',' && (part.length() < 12 || rest.length() < 9)) continue;
-            if (text.charAt(m.start()) == ':' && part.matches(".*\\d\\s*:$") && Character.isDigit(rest.charAt(0))) continue;
-            if (parts.size() == 5) break;
-            parts.add(part);
-            from = m.end();
-        }
-        parts.add(text.substring(from).trim());
-        return parts;
+    static float rate(String voice, String text, float speed) {
+        return rate(text, speed) * ("tom".equals(voice) ? .96f : 1f);
+    }
+
+    static float[] render(String voice, float[] pcm, int hz, String text, int pause) {
+        if (!"tom".equals(voice)) return shape(pcm, hz, text, pause);
+        // Tom already inflects strongly. Keep its native pitch and avoid stacking
+        // leading silence on top of the preceding sentence's pause.
+        int first = 0;
+        while (first < pcm.length && Math.abs(pcm[first]) < .0005f) first++;
+        int trim = Math.max(0, first - hz / 20);
+        float[] body = trim == 0 || first == pcm.length ? pcm : Arrays.copyOfRange(pcm, trim, pcm.length);
+        return shape(body, hz, "", pause);
     }
 
     static int pauseMs(String text, boolean paragraph, float speed) {
@@ -37,7 +30,7 @@ final class FrenchProsody {
                 : end.endsWith("?") ? 380 : end.endsWith("!") ? 340
                 : end.endsWith(".") ? 300 : end.endsWith(";") ? 230
                 : end.endsWith(":") ? 260 : end.endsWith(",") ? 145 : 65;
-        if (paragraph) ms = Math.max(ms, 440);
+        if (paragraph && !end.endsWith(",") && !end.endsWith(";") && !end.endsWith(":")) ms = Math.max(ms, 440);
         return Math.round(ms / (float)Math.sqrt(Math.max(.75f, speed)));
     }
 

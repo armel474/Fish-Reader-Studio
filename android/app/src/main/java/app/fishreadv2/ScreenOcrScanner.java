@@ -95,7 +95,7 @@ final class ScreenOcrScanner {
                         blocks.sort(Comparator.comparingInt((FishAccessibilityService.ScreenBlock b) -> b.bounds.top)
                                 .thenComparingInt(b -> b.bounds.left));
                         if (blocks.isEmpty()) callback.onFailure("Aucun texte lisible détecté sur cet écran.");
-                        else callback.onCaptured(blocks);
+                        else callback.onCaptured(FishAccessibilityService.reflow(blocks, service.getResources().getDisplayMetrics().density));
                     })
                     .addOnFailureListener(error -> {
                         if (!closed) callback.onFailure("La reconnaissance du texte a échoué. Réessayez le scan.");
