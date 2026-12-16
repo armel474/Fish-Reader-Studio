@@ -1,4 +1,4 @@
-# FishReader Android — 1.9.0-dev
+# FishReader Android — 1.9.1-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -170,3 +170,17 @@ simuler la latence de lecture du téléphone.
   dans l'ordre et recherche les chevauchements d'au moins cinq mots en cas de
   phrase tronquée. Si les lignes changent ou si le défilement dépasse le texte
   non lu, vérifier le passage et utiliser la sélection manuelle.
+
+## Navigation 1.9.1
+
+Un toucher bref lit le paragraphe depuis le début. Un appui long ouvre la
+liste de ses phrases. Toucher la troisième lance la lecture à partir de celle-ci,
+puis la suite du document. Pour choisir à nouveau, ouvrir les commandes et
+toucher le bouton de sélection de paragraphe. Un nouveau scan est nécessaire
+si le défilement a invalidé les positions.
+
+L’ouverture du volet système doit préserver le texte déjà chargé et sa lecture.
+Les captures en attente sont annulées. Vérifier sur One UI que le volet de
+notifications et les réglages rapides n’interrompent pas une lecture dans Word,
+que leurs notifications ne sont pas lues et que le passage à une autre application
+ferme toujours la session. Tester le choix de la phrase 3 après un nouveau scan.

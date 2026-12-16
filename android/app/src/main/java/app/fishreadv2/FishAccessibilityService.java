@@ -83,6 +83,25 @@ public class FishAccessibilityService extends AccessibilityService {
         ocrScanner = new ScreenOcrScanner(this);
     }
 
+    boolean systemPanelVisible() {
+        List<AccessibilityWindowInfo> windows = getWindows();
+        if (windows != null) for (AccessibilityWindowInfo w : windows) {
+            if (!w.isActive() && !w.isFocused()) continue;
+            if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true;
+            if (w.getType() == AccessibilityWindowInfo.TYPE_SYSTEM) {
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root == null) return true;
+                try {
+                    if (!getPackageName().equals(String.valueOf(root.getPackageName()))) return true;
+                } finally { root.recycle(); }
+            }
+        }
+        AccessibilityNodeInfo active = getRootInActiveWindow();
+        if (active == null) return false;
+        try { return ReaderNavigation.systemPanel(String.valueOf(active.getPackageName())); }
+        finally { active.recycle(); }
+    }
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         instance = this;
@@ -92,6 +111,10 @@ public class FishAccessibilityService extends AccessibilityService {
         CharSequence pkgChar = event.getPackageName();
         String pkg = pkgChar != null ? pkgChar.toString() : "";
         int eventType = event.getEventType();
+        if (ReaderNavigation.systemPanel(pkg) || systemPanelVisible()) {
+            if (screenListener != null) screenListener.onScreenChanged("com.android.systemui", false);
+            return;
+        }
         if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 && (!getPackageName().equals(pkg) || MainActivity.visible)) lastForegroundPackage = pkg;
         if (screenListener != null && (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -109,7 +132,7 @@ public class FishAccessibilityService extends AccessibilityService {
             root = getRootInActiveWindow();
             if (root != null) {
                 CharSequence rootPkg = root.getPackageName();
-                if (rootPkg != null && BuildConfig.APPLICATION_ID.equals(rootPkg.toString())) {
+                if (rootPkg != null && (ReaderNavigation.systemPanel(rootPkg.toString()) || BuildConfig.APPLICATION_ID.equals(rootPkg.toString()))) {
                     return;
                 }
                 checkSelectionInTree(root);
@@ -355,6 +378,10 @@ public class FishAccessibilityService extends AccessibilityService {
 
     /** Called only after FishReader's own windows have been hidden. */
     public void captureScreen(CaptureCallback callback) {
+        if (systemPanelVisible() || ReaderNavigation.systemPanel(getForegroundPackage())) {
+            callback.onFailure("Ferme le volet système avant de scanner.");
+            return;
+        }
         if (getPackageName().equals(getForegroundPackage())) {
             callback.onFailure("Ouvrez le document à lire dans une autre application avant de scanner.");
             return;

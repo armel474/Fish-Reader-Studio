@@ -54,7 +54,8 @@ final class ScreenOcrScanner {
                         if (hardware != null) hardware.recycle();
                         buffer.close();
                     }
-                    if (closed) {
+                    if (closed || ((FishAccessibilityService) service).systemPanelVisible()) {
+                        if (!closed) callback.onFailure("Capture interrompue par un volet système.");
                         if (image != null) image.recycle();
                         return;
                     }

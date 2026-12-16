@@ -236,7 +236,7 @@ public class FishVoiceEngine {
         return this.sentenceParagraphIndices[this.currentIndex];
     }
 
-    public void speakBlocksFromParagraph(List<FishAccessibilityService.ScreenBlock> blocks, int startParagraphIndex) {
+    public void speakBlocksFromParagraph(List<FishAccessibilityService.ScreenBlock> blocks, int startParagraphIndex, int startSentence) {
         if (blocks == null || blocks.isEmpty()) {
             return;
         }
@@ -246,12 +246,9 @@ public class FishVoiceEngine {
         int safeStartPara = Math.max(0, Math.min(startParagraphIndex, blocks.size() - 1));
         List<String> flatSentences = new ArrayList<>();
         List<Integer> flatParaIndices = new ArrayList<>();
-        int startSentenceIdx = 0;
+
 
         for (int p = 0; p < blocks.size(); p++) {
-            if (p == safeStartPara) {
-                startSentenceIdx = flatSentences.size();
-            }
             FishAccessibilityService.ScreenBlock block = blocks.get(p);
             List<String> sents = block.sentences;
             if (sents == null || sents.isEmpty()) {
@@ -266,7 +263,8 @@ public class FishVoiceEngine {
             }
         }
 
-        if (!flatSentences.isEmpty()) {
+        int startSentenceIdx = ReaderNavigation.startIndex(flatParaIndices, safeStartPara, startSentence);
+        if (startSentenceIdx >= 0) {
             queue.invalidate();
             narrator.cancel();
             if (this.systemTts != null) {
