@@ -229,10 +229,49 @@ public class MainActivity extends Activity {
                 String name = id.equals("papier") ? "Papier" : id.equals("sepia") ? "Sépia" : "Nuit";
                 cell(row, action(name, id.equals(theme), v -> {
                     prefs.edit().putString("theme", id).apply();
+                    FishOverlayService.refreshBubble();
                     buildUi();
                 }));
             }
             stack(appearance, row, 14);
+            LinearLayout bubble = card(root, "Taille de la bulle");
+            android.widget.FrameLayout preview = new android.widget.FrameLayout(this);
+            preview.setMinimumHeight(dp(64));
+            preview.setBackground(fill(palette.paper, 14));
+            stack(bubble, preview, 12);
+            android.widget.SeekBar slider = new android.widget.SeekBar(this);
+            slider.setMax(BubbleSize.MAX - BubbleSize.MIN);
+            slider.setMinimumHeight(dp(48));
+            slider.setContentDescription("Diamètre de la bulle flottante");
+            android.content.res.ColorStateList accent = android.content.res.ColorStateList.valueOf(Color.parseColor(palette.accent));
+            slider.setProgressTintList(accent);
+            slider.setThumbTintList(accent);
+            TextView value = label("", 15, palette.muted);
+            value.setGravity(Gravity.CENTER);
+            int diameter = BubbleSize.clamp(prefs.getInt(BubbleSize.KEY, BubbleSize.DEFAULT));
+            slider.setProgress(diameter - BubbleSize.MIN);
+            slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                public void onProgressChanged(android.widget.SeekBar bar, int progress, boolean user) {
+                    int size = BubbleSize.MIN + progress;
+                    value.setText(size + " dp");
+                    preview.removeAllViews();
+                    preview.addView(new BubbleIcon(MainActivity.this, palette, size),
+                            new android.widget.FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
+                    if (size != prefs.getInt(BubbleSize.KEY, BubbleSize.DEFAULT)) {
+                        prefs.edit().putInt(BubbleSize.KEY, size).apply();
+                        FishOverlayService.refreshBubble();
+                    }
+                }
+                public void onStartTrackingTouch(android.widget.SeekBar bar) {}
+                public void onStopTrackingTouch(android.widget.SeekBar bar) {}
+            });
+            value.setText(diameter + " dp");
+            preview.addView(new BubbleIcon(this, palette, diameter),
+                    new android.widget.FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
+            stack(bubble, slider, 4);
+            stack(bubble, value, 0);
+            stack(bubble, action("Rétablir la taille par défaut", false,
+                    v -> slider.setProgress(BubbleSize.DEFAULT - BubbleSize.MIN)), 10);
             LinearLayout options = card(root, "Défilement");
             android.widget.Switch follow = new android.widget.Switch(this);
             follow.setText("Suivre ma lecture");

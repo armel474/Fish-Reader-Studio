@@ -222,7 +222,7 @@ public class FishOverlayService extends Service {
         );
         this.floatingParams.gravity = Gravity.TOP | Gravity.START;
         DisplayMetrics dm = getResources().getDisplayMetrics();
-        this.floatingParams.x = Math.max(0, dm.widthPixels - dp(56));
+        this.floatingParams.x = Math.max(0, dm.widthPixels);
         this.floatingParams.y = dp(240);
         dockX = floatingParams.x;
         dockY = floatingParams.y;
@@ -251,22 +251,22 @@ public class FishOverlayService extends Service {
         }
     }
 
+    static void refreshBubble() {
+        FishOverlayService service = running;
+        if (service == null || service.rootContainer == null || service.destroyed) return;
+        service.rootContainer.removeView(service.idleCircleView);
+        service.idleCircleView = service.buildIdleCircleView();
+        service.rootContainer.addView(service.idleCircleView);
+        service.switchUiState(service.currentUiState);
+    }
+
     private View buildIdleCircleView() {
-        FrameLayout circle = new FrameLayout(this);
-        int size = dp(56);
+        int diameter = getSharedPreferences("fish_reader_prefs", MODE_PRIVATE)
+                .getInt(BubbleSize.KEY, BubbleSize.DEFAULT);
+        FrameLayout circle = new BubbleIcon(this, currentTheme(), diameter);
+        int size = dp(BubbleSize.touch(diameter));
         circle.setLayoutParams(new FrameLayout.LayoutParams(size, size));
-
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(Color.parseColor(currentTheme().accent));
-        bg.setStroke(dp(3), Color.parseColor(currentTheme().surface));
-        circle.setBackground(bg);
         circle.setContentDescription("Scanner le texte à l’écran");
-        android.widget.ImageView icon = new android.widget.ImageView(this);
-        icon.setImageResource(R.drawable.ic_speaker);
-        icon.setColorFilter(Color.parseColor(currentTheme().onAccent));
-        circle.addView(icon, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-
         attachDragAndClickListener(circle, new Runnable() {
             @Override
             public void run() {
@@ -979,7 +979,7 @@ public class FishOverlayService extends Service {
                         int centerX = FishOverlayService.this.floatingParams.x
                                 + (FishOverlayService.this.rootContainer.getWidth() / 2);
                         if (centerX > dm.widthPixels / 2) {
-                            FishOverlayService.this.floatingParams.x = Math.max(0, dm.widthPixels - FishOverlayService.this.dp(54));
+                            FishOverlayService.this.floatingParams.x = Math.max(0, dm.widthPixels);
                         } else {
                             FishOverlayService.this.floatingParams.x = FishOverlayService.this.dp(6);
                         }
