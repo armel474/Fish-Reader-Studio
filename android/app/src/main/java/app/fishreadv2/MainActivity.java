@@ -216,7 +216,7 @@ public class MainActivity extends Activity {
             });
             stack(speed, sample, 12);
             LinearLayout voices = card(root, "Français hors ligne");
-            stack(voices, label("Choisis une voix du téléphone, puis écoute le même extrait pour comparer.", 15, palette.muted), 8);
+            stack(voices, label("Siwis et Tom sont intégrés. Compare-les aux voix Android avec le même extrait.", 15, palette.muted), 8);
             stack(voices, action("Gérer les voix Android", false, v -> openSpeechSettings()), 12);
             voiceList = new LinearLayout(this);
             voiceList.setOrientation(LinearLayout.VERTICAL);
@@ -285,7 +285,7 @@ public class MainActivity extends Activity {
                 : "Recherche des voix…", 15, palette.muted), 10);
         for (FishVoiceEngine.VoiceSpec spec : list) {
             boolean active = spec.id.equals(voiceEngine.getSelectedVoice().id);
-            TextView choice = action((active ? "✓  " : "") + spec.label + "\n" + spec.id, active, v -> {
+            TextView choice = action((active ? "✓  " : "") + spec.label + "\n" + (spec.neural() ? "Piper · intégrée" : spec.id), active, v -> {
                 voiceEngine.setSelectedVoiceById(spec.id);
                 renderVoices();
             });

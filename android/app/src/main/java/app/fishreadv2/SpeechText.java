@@ -10,7 +10,7 @@ final class SpeechText {
     private static final Pattern END = Pattern.compile("[.!?…]+[»”\"’)]*(?=\\s|$)");
     private static final Pattern SHORT = Pattern.compile(
             "(?iu)(?:^|\\s)(?:m|mme|mlle|dr|pr|me|st|ste|p|fig|ex|av|env|[a-z])\\.$");
-    static final int LIMIT = 3000;
+    static final int LIMIT = 320;
 
     static List<String> split(String raw) {
         List<String> result = new ArrayList<>();

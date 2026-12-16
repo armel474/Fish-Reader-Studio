@@ -26,6 +26,12 @@ public class FishVoiceEngine {
     static final class VoiceSpec {
         final String id, label;
         final Voice voice;
+        VoiceSpec(String model) {
+            voice = null;
+            id = "piper-" + model;
+            label = model.equals("siwis") ? "Siwis" : "Tom";
+        }
+        boolean neural() { return id.startsWith("piper-"); }
         VoiceSpec(Voice v, String label) {
             voice = v;
             id = v == null ? "" : v.getName();
@@ -34,6 +40,12 @@ public class FishVoiceEngine {
     }
 
     private final List<VoiceSpec> available = new ArrayList<>();
+    private final LocalNarrator narrator;
+    private void builtins() {
+        available.clear();
+        available.add(new VoiceSpec("siwis"));
+        available.add(new VoiceSpec("tom"));
+    }
     private final SpeechQueue queue = new SpeechQueue();
     private Runnable catalogListener;
     private boolean closed;
@@ -62,7 +74,7 @@ public class FishVoiceEngine {
         local.sort(Comparator.comparingInt(Voice::getQuality).reversed()
                 .thenComparingInt(v -> "CA".equals(v.getLocale().getCountry()) ? 0 : 1)
                 .thenComparing(Voice::getName));
-        available.clear();
+        builtins();
         Map<String,Integer> counts = new HashMap<>();
         for (Voice v : local) {
             String country = v.getLocale().getCountry();
@@ -98,7 +110,7 @@ public class FishVoiceEngine {
                 refreshVoices();
             } else {
                 if (catalogListener != null) catalogListener.run();
-                failPlayback("Moteur vocal indisponible. Vérifiez les paramètres Android.");
+                notifyState();
             }
         }));
     }
@@ -119,12 +131,7 @@ public class FishVoiceEngine {
             }
             @Override public void onDone(String id) {
                 mainHandler.post(() -> {
-                    if (!isPlaying || !queue.accepts(id)) return;
-                    if (listener != null) listener.onSentenceCompleted(sentences[currentIndex]);
-                    queue.advance();
-                    if (++currentIndex == sentences.length) { stopAndClear(); return; }
-                    notifyState();
-                    enqueue(currentIndex + 1, false);
+                    completed(id);
                 });
             }
             @Override public void onError(String id) {
@@ -159,6 +166,9 @@ public class FishVoiceEngine {
     public FishVoiceEngine(Context context) {
         this.context = context.getApplicationContext();
         this.prefs = this.context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        narrator = new LocalNarrator(this.context);
+        builtins();
+        syncLockedVoiceFromPrefs();
         syncSpeedFromPrefs();
         sActiveInstances.add(this);
         initSystemTts();
@@ -257,6 +267,7 @@ public class FishVoiceEngine {
 
         if (!flatSentences.isEmpty()) {
             queue.invalidate();
+            narrator.cancel();
             if (this.systemTts != null) {
                 try {
                     this.systemTts.stop();
@@ -303,6 +314,7 @@ public class FishVoiceEngine {
             flatParaIndices.add(0);
         }
         queue.invalidate();
+        narrator.cancel();
         if (this.systemTts != null) {
             try {
                 this.systemTts.stop();
@@ -339,6 +351,7 @@ public class FishVoiceEngine {
 
     public void pause() {
         queue.invalidate();
+        narrator.cancel();
         this.isPlaying = false;
         this.isLoading = false;
         if (this.systemTts != null) {
@@ -366,6 +379,7 @@ public class FishVoiceEngine {
 
     public void stopAndClear() {
         queue.invalidate();
+        narrator.cancel();
         this.isPlaying = false;
         this.isLoading = false;
         this.currentIndex = 0;
@@ -410,6 +424,8 @@ public class FishVoiceEngine {
 
     private void restart(boolean resume) {
         if (!isPlaying || currentIndex >= sentences.length) return;
+        narrator.cancel();
+        if (systemTts != null && systemTtsReady) systemTts.stop();
         queue.start(currentIndex, resume);
         isLoading = true;
         notifyState();
@@ -419,6 +435,13 @@ public class FishVoiceEngine {
 
     private void begin(String id, long deadline) {
         if (!isPlaying || !queue.accepts(id)) return;
+        String preferred = prefs.getString(KEY_VOICE_ID, "");
+        if (syncLockedVoiceFromPrefs().neural() && (systemTtsReady || preferred.isEmpty()
+                || preferred.startsWith("piper-") || SystemClock.uptimeMillis() >= deadline)) {
+            enqueue(currentIndex, true);
+            enqueue(currentIndex + 1, false);
+            return;
+        }
         if (!systemTtsReady) {
             if (SystemClock.uptimeMillis() > deadline) failPlayback("Moteur vocal indisponible.");
             else mainHandler.postDelayed(() -> begin(id, deadline), 200);
@@ -443,10 +466,29 @@ public class FishVoiceEngine {
         return sentences[index].replaceAll("https?://\\S+", "lien web").replace('•', ',');
     }
 
+    private void completed(String id) {
+        if (!isPlaying || !queue.accepts(id)) return;
+        if (listener != null) listener.onSentenceCompleted(sentences[currentIndex]);
+        queue.advance();
+        if (++currentIndex == sentences.length) { stopAndClear(); return; }
+        notifyState();
+        enqueue(currentIndex + 1, false);
+    }
+
     private void enqueue(int index, boolean first) {
         if (!isPlaying || index >= sentences.length) return;
         String text = spoken(index);
         if (first) text = text.substring(queue.offset());
+        if (selectedVoice.neural()) {
+            String id = queue.id(index);
+            narrator.submit(selectedVoice.id.substring(6), text, speedMultiplier, () -> {
+                if (isPlaying && queue.accepts(id)) { isLoading = false; notifyState(); }
+            }, () -> completed(id), () -> {
+                if (isPlaying && (queue.accepts(id) || queue.id(currentIndex + 1).equals(id)))
+                    failPlayback("Voix intégrée indisponible. Vérifie le stockage ou choisis une voix Android.");
+            });
+            return;
+        }
         try {
             Bundle params = new Bundle();
             params.putString("networkTts", "false");
@@ -478,6 +520,7 @@ public class FishVoiceEngine {
         mainHandler.removeCallbacksAndMessages(null);
         listener = null;
         sActiveInstances.remove(this);
+        if (sActiveInstances.isEmpty()) LocalNarrator.close();
         if (this.systemTts != null) {
             try {
                 this.systemTts.shutdown();

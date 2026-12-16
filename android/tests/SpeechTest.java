@@ -15,7 +15,7 @@ public class SpeechTest {
         String raw = "a".repeat(2999) + "😀" + "b".repeat(5800);
         List<String> pieces = SpeechText.split(raw);
         check(String.join("", pieces).equals(raw));
-        check(pieces.stream().allMatch(p -> p.length() <= 3000 && !Character.isLowSurrogate(p.charAt(0))));
+        check(pieces.stream().allMatch(p -> p.length() <= SpeechText.LIMIT && !Character.isLowSurrogate(p.charAt(0))));
         SpeechQueue q = new SpeechQueue();
         q.start(4,false);
         String old = q.id(4);
