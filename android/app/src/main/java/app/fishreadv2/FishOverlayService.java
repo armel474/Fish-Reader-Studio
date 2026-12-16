@@ -960,10 +960,23 @@ public class FishOverlayService extends Service {
 
     private boolean panelDeferred;
 
+    private void checkPanel() {
+        if (!panelDeferred || destroyed || !continuous.pending()) return;
+        FishAccessibilityService svc=FishAccessibilityService.getInstance();
+        if (svc==null) { failTurn(); return; }
+        if (svc.systemPanelVisible() || ReaderNavigation.systemPanel(svc.getForegroundPackage())) {
+            mainHandler.postDelayed(this::checkPanel,500);
+            return;
+        }
+        if (!validPage(svc)) { failTurn(); return; }
+        onScreenChanged(svc.getForegroundPackage(),false);
+    }
+
     private void suspendCaptureForPanel() {
         boolean capturing = scanSession.isPending() || selectionScrollRequested;
-        if (continuous.pending()) {
+        if (continuous.pending() && !panelDeferred) {
             panelDeferred=true;
+            mainHandler.postDelayed(this::checkPanel,400);
             captureRevision++;
             if (settlePage!=null) mainHandler.removeCallbacks(settlePage);
         }
@@ -989,7 +1002,13 @@ public class FishOverlayService extends Service {
         }
         if (panelDeferred && continuous.pending() && validPage(svc)) {
             panelDeferred=false;
-            if (prepared==null) schedulePage(continuous.token());
+            if (prepared==null) {
+                int token=continuous.token();
+                schedulePage(token);
+                mainHandler.postDelayed(() -> {
+                    if (continuous.current(token) && prepared==null && !panelDeferred) failTurn();
+                },9000);
+            }
             else if (continuous.waitingForPage()) playPrepared();
             return;
         }

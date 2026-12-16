@@ -124,7 +124,7 @@ final class LocalNarrator {
             } catch (RuntimeException | IOException | LinkageError failure) {
                 if (speculative) return;
                 MAIN.post(() -> {
-                    if (generation != token || (speculative && revision != warmRevision)) return;
+                    if (generation != token) return;
                     // A failed prefetch must not strand the queue on resume.
                     if (paused) cancel();
                     else error.run();
@@ -146,7 +146,7 @@ final class LocalNarrator {
                         .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(min, hz*4/5)).build();
                 track.play();
             }
-            if (track.getSampleRate()!=hz) throw new IllegalStateException();
+            if (audio.getSamples().length==0 || track.getSampleRate()!=hz) throw new IllegalStateException();
             if (clips.isEmpty()) lastProgress=android.os.SystemClock.uptimeMillis();
             clips.add(new Clip(audio.getSamples(),start,done,error));
             pump();

@@ -137,7 +137,7 @@ public class FishVoiceEngine {
             }
             @Override public void onError(String id) {
                 mainHandler.post(() -> {
-                    if (isPlaying && queue.id(index).equals(id) && index>=currentIndex)
+                    if (isPlaying && (queue.accepts(id) || queue.id(currentIndex + 1).equals(id)))
                         failPlayback("Lecture impossible avec cette voix. Essayez une autre voix hors ligne.");
                 });
             }
