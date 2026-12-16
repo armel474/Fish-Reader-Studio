@@ -80,6 +80,18 @@ public class FishOverlayService extends Service {
     private int currentUiState = UI_STATE_IDLE_CIRCLE;
     private List<FishAccessibilityService.ScreenBlock> currentBlocks = new ArrayList<>();
     private int activeParagraphIndex = -1;
+    private int activeSentence = -1;
+    private final SentenceMap.Bookmark bookmark = new SentenceMap.Bookmark();
+    private final List<String> sentenceKeys = new ArrayList<>();
+    private String scanScope = "";
+
+    private void indexScan(String scope) {
+        scanScope = scope;
+        sentenceKeys.clear();
+        for (FishAccessibilityService.ScreenBlock b : currentBlocks)
+            for (String phrase : b.sentences)
+                sentenceKeys.add(SentenceMap.Bookmark.digest(SentenceMap.key(phrase)));
+    }
 
 
 
@@ -113,6 +125,8 @@ public class FishOverlayService extends Service {
             @Override
             public void onSentenceCompleted(String sentence) {
                 readingSession.sentenceCompleted(sentence);
+                if (activeSentence == sentenceKeys.size()-1 && !currentBlocks.isEmpty()
+                        && !handoff.needsBoundary()) bookmark.clear();
                 if (handoff.needsBoundary()) {
                     voiceEngine.stopAndClear();
                     if (handoff.finished()) beginScreenScan(true);
@@ -194,7 +208,7 @@ public class FishOverlayService extends Service {
             int piFlags = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
             PendingIntent pi = PendingIntent.getActivity(this, 0, openApp, piFlags);
             builder.setContentTitle("Fish Reader actif")
-                    .setContentText("Touchez le petit rond pour scanner l’écran et choisir un paragraphe")
+                    .setContentText("Touchez le petit rond pour scanner l’écran et choisir une phrase")
                     .setSmallIcon(R.drawable.ic_launcher)
                     .setContentIntent(pi)
                     .setOngoing(true);
@@ -387,7 +401,7 @@ public class FishOverlayService extends Service {
         panel.addView(header);
 
         LinearLayout transport = new LinearLayout(this);
-        transport.addView(compactButton("▤", "Choisir un autre paragraphe", this::showParagraphSelection));
+        transport.addView(compactButton("▤", "Choisir une autre phrase", this::showParagraphSelection));
         transport.addView(compactButton("⏮", "Phrase précédente", () -> voiceEngine.previousSentence()));
         playPauseConfigBtn = compactButton("▶", "Lire ou mettre en pause", this::togglePlayback);
         playPauseConfigBtn.setTextColor(Color.parseColor(palette.onAccent));
@@ -601,6 +615,7 @@ public class FishOverlayService extends Service {
                             selectedBlocks = unreadBlocks(blocks);
                         } else readingSession.load(expectedScope);
                         currentBlocks = new ArrayList<>(selectedBlocks);
+                        indexScan(expectedScope);
                         activeParagraphIndex = -1;
                         if (continuation) {
                             if (currentBlocks.isEmpty()) { collapseCommands(); return; }
@@ -644,7 +659,11 @@ public class FishOverlayService extends Service {
                 else sentences.set(0, rest);
                 trim = 0;
             }
-            if (!sentences.isEmpty()) result.add(new FishAccessibilityService.ScreenBlock(block.text, block.bounds, sentences));
+            if (!sentences.isEmpty()) {
+                FishAccessibilityService.ScreenBlock tail = new FishAccessibilityService.ScreenBlock(block.text, block.bounds, sentences);
+                tail.words.addAll(block.words);
+                result.add(tail);
+            }
         }
         return result;
     }
@@ -684,6 +703,7 @@ public class FishOverlayService extends Service {
         // Old coordinates become invalid even while paused, but a pause must never arm a capture.
         detachScreenCanvasOverlay();
         currentBlocks.clear();
+        sentenceKeys.clear();
         activeParagraphIndex = -1;
         boolean enabled = getSharedPreferences("fish_reader_prefs", MODE_PRIVATE).getBoolean("scan_after_scroll", false);
         if (!readingSession.follows(scope, enabled)) {
@@ -815,6 +835,7 @@ public class FishOverlayService extends Service {
         this.voiceEngine.stopAndClear();
         this.activeParagraphIndex = -1;
         this.currentBlocks.clear();
+        sentenceKeys.clear();
         detachScreenCanvasOverlay();
         switchUiState(UI_STATE_IDLE_CIRCLE);
     }
@@ -851,6 +872,7 @@ public class FishOverlayService extends Service {
                     FishAccessibilityService.setLastCopiedOrSelectedText(text);
                     readingSession.load("");
                     FishOverlayService.this.currentBlocks.clear();
+                    sentenceKeys.clear();
                     FishOverlayService.this.activeParagraphIndex = -1;
                     FishOverlayService.this.detachScreenCanvasOverlay();
                     FishOverlayService.this.switchUiState(UI_STATE_VERTICAL_PILL);
@@ -892,6 +914,9 @@ public class FishOverlayService extends Service {
             }
         } else if (!this.currentBlocks.isEmpty() && paraIdx >= 0 && paraIdx < this.currentBlocks.size()) {
             this.activeParagraphIndex = paraIdx;
+            activeSentence = sentIdx;
+            if (isPlaying && readingSession.matches(scanScope) && totalSents == sentenceKeys.size())
+                bookmark.save(scanScope,sentenceKeys,sentIdx,android.os.SystemClock.elapsedRealtime());
             if (this.screenCanvasView != null) {
                 this.screenCanvasView.invalidate();
             }
@@ -1029,11 +1054,9 @@ public class FishOverlayService extends Service {
     private class ScreenCanvasOverlayView extends FrameLayout {
         private int pressedBlock = -1;
         private float gestureStartX;
-        private boolean choosing;
-        private final Runnable held = () -> {
-            if (pressedBlock >= 0 && !this.swiped && currentUiState == UI_STATE_SCAN_SELECT
-                    && screenCanvasView == this && isAttachedToWindow()) showSentences(pressedBlock);
-        };
+        private final List<SentenceMap> maps = new ArrayList<>();
+        private int resumeAt = -1, preview = -1;
+        private final RectF resumeBtn = new RectF();
         private float gestureStartY;
         private boolean swiped;
         private boolean toolbarBelow;
@@ -1053,12 +1076,56 @@ public class FishOverlayService extends Service {
         ScreenCanvasOverlayView(Context context) {
             super(context);
             setWillNotDraw(false);
+            resumeAt = bookmark.find(scanScope,sentenceKeys,android.os.SystemClock.elapsedRealtime());
+            for (FishAccessibilityService.ScreenBlock block : currentBlocks) {
+                SentenceMap map = SentenceMap.align(block.sentences,block.words);
+                maps.add(map != null ? map : estimate(block));
+            }
             dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                     == android.content.res.Configuration.UI_MODE_NIGHT_YES;
             lettering.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             lettering.setTextAlign(Paint.Align.CENTER);
             edge.setStyle(Paint.Style.STROKE);
             edge.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        // Accessibility often exposes only the enclosing paragraph. Estimate the
+        // visual wrap from measured character widths when word alignment fails.
+        private SentenceMap estimate(FishAccessibilityService.ScreenBlock b) {
+            Rect r = b.bounds;
+            SentenceMap result = new SentenceMap();
+            if (b.sentences.size() == 1) {
+                result.rows.add(java.util.Collections.singletonList(
+                    new SentenceMap.Box(b.text,r.left,r.top,r.right,r.bottom)));
+                return result;
+            }
+            android.text.TextPaint paint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+            String text = android.text.TextUtils.join(" ",b.sentences);
+            float low = 5*density, high = 45*density;
+            android.text.StaticLayout layout = null;
+            for (int step=0;step<9;step++) {
+                float size = (low+high)/2;
+                paint.setTextSize(size);
+                layout = android.text.StaticLayout.Builder.obtain(text,0,text.length(),paint,Math.max(1,r.width()))
+                        .setIncludePad(false).build();
+                if (layout.getHeight()>r.height()) high=size; else low=size;
+            }
+            int offset=0;
+            for (String phrase : b.sentences) {
+                List<SentenceMap.Box> rows = new ArrayList<>();
+                result.rows.add(rows);
+                int end=offset+phrase.length();
+                int first=layout.getLineForOffset(offset), last=layout.getLineForOffset(end-1);
+                for(int line=first;line<=last;line++) {
+                    int left=line==first ? Math.round(layout.getPrimaryHorizontal(offset)) : 0;
+                    int right=line==last && end<layout.getLineEnd(line)
+                            ? Math.round(layout.getPrimaryHorizontal(end)) : Math.round(layout.getLineRight(line));
+                    rows.add(new SentenceMap.Box("",r.left+left,r.top+line*r.height()/layout.getLineCount(),
+                            r.left+right,r.top+(line+1)*r.height()/layout.getLineCount()));
+                }
+                offset=end+1;
+            }
+            return result;
         }
 
         private void layoutFrames() {
@@ -1140,13 +1207,16 @@ public class FishOverlayService extends Service {
             c.drawText("Tout lire",readAllBtnRect.centerX(),baseline,lettering);
             lettering.setColor(Color.WHITE);
             float space = readAllBtnRect.left-bannerRect.left;
-            String title = lettering.measureText("Choisis un passage") + dp(20) < space ? "Choisis un passage" : "Sélection";
+            String title = resumeAt >= 0 ? "▶ Reprendre" : "Touche une phrase";
+            if (lettering.measureText(title)+dp(8)>space) title = resumeAt>=0 ? "Reprendre" : "Sélection";
+            resumeBtn.setEmpty();
+            if (resumeAt>=0) resumeBtn.set(bannerRect.left,y,readAllBtnRect.left,y+dp(30));
             if (space > lettering.measureText(title)) {
                 c.drawText(title,bannerRect.left+space/2,baseline-dp(7),lettering);
                 lettering.setTextSize(dp(10));
                 lettering.setColor(0xFFD1F4E9);
-                String tip = "Appui long · choisir la phrase";
-                if (lettering.measureText(tip) > space-dp(8)) tip = "Appui long";
+                String tip = "Ici pour déplacer la barre";
+                if (lettering.measureText(tip) > space-dp(8)) tip = "";
                 c.drawText(tip,bannerRect.left+space/2,baseline+dp(9),lettering);
             }
             float x = closeScanBtnRect.centerX();
@@ -1161,10 +1231,11 @@ public class FishOverlayService extends Service {
             if (frames.size() != currentBlocks.size()) layoutFrames();
             if (currentUiState == UI_STATE_SCAN_SELECT) {
                 for (RectF rect : frames) drawGlass(canvas,rect,false);
+                highlight(canvas,preview>=0 ? preview : resumeAt);
                 drawBar(canvas);
             } else if (currentUiState == UI_STATE_VERTICAL_PILL && activeParagraphIndex >= 0
                     && activeParagraphIndex < frames.size()) {
-                drawGlass(canvas,frames.get(activeParagraphIndex),true);
+                highlight(canvas,activeSentence);
             }
         }
 
@@ -1183,82 +1254,42 @@ public class FishOverlayService extends Service {
             return hit;
         }
 
-        private void showSentences(int index) {
-            if (index >= currentBlocks.size()) return;
-            FishAccessibilityService.ScreenBlock block = currentBlocks.get(index);
-            if (block.sentences.isEmpty()) return;
-            choosing = true;
-            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-            ReaderTheme theme = currentTheme();
-            View veil = new View(getContext());
-            veil.setBackgroundColor(0x69091215);
-            veil.setOnClickListener(v -> dismissSentences());
-            addView(veil,new FrameLayout.LayoutParams(-1,-1));
-            LinearLayout card = new LinearLayout(getContext());
-            card.setOrientation(LinearLayout.VERTICAL);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(24));
-            bg.setColor(Color.parseColor(theme.surface));
-            card.setBackground(bg);
-            card.setPadding(dp(14),dp(12),dp(14),dp(14));
-            card.setClickable(true);
-            LinearLayout header = new LinearLayout(getContext());
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            TextView title = new TextView(getContext());
-            title.setText("Commencer à la phrase…");
-            title.setTextSize(18);
-            title.setTypeface(Typeface.SERIF);
-            title.setTextColor(Color.parseColor(theme.ink));
-            header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-            TextView close = compactButton("×", "Retour aux paragraphes", this::dismissSentences);
-            header.addView(close,new LinearLayout.LayoutParams(dp(48),dp(48)));
-            card.addView(header);
-            android.widget.ScrollView scroll = new android.widget.ScrollView(getContext());
-            LinearLayout rows = new LinearLayout(getContext());
-            rows.setOrientation(LinearLayout.VERTICAL);
-            scroll.addView(rows);
-            for (int i=0; i<block.sentences.size(); i++) {
-                int offset = i;
-                String text = block.sentences.get(i);
-                TextView row = new TextView(getContext());
-                row.setText((i+1) + "    " + text);
-                row.setContentDescription("Lire depuis la phrase " + (i+1) + ". " + text);
-                row.setTextColor(Color.parseColor(theme.ink));
-                row.setTextSize(16);
-                row.setLineSpacing(dp(3),1f);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setMinHeight(dp(52));
-                row.setPadding(dp(14),dp(12),dp(14),dp(12));
-                GradientDrawable fill = new GradientDrawable();
-                fill.setColor(Color.parseColor(theme.paper));
-                fill.setCornerRadius(dp(14));
-                row.setBackground(fill);
-                row.setOnClickListener(v -> {
-                    if (index >= currentBlocks.size() || currentBlocks.get(index) != block) return;
-                    dismissSentences();
-                    readingSession.chooseStart();
-                    playBlocksFromSentence(index, offset);
-                });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
-                lp.topMargin = dp(6);
-                rows.addView(row,lp);
+        private void highlight(Canvas canvas,int flat) {
+            if(flat<0) return;
+            for(SentenceMap map:maps) {
+                if(flat>=map.rows.size()) { flat-=map.rows.size(); continue; }
+                glass.setColor(dark ? 0x6259E7CA : 0x4636CEB2);
+                edge.setColor(dark ? 0xEE74FFDF : 0xDA128375);
+                edge.setStrokeWidth(Math.max(1,density));
+                for(SentenceMap.Box box:map.rows.get(flat)) {
+                    frame.set(box.left-origin[0],box.top-origin[1],box.right-origin[0],box.bottom-origin[1]);
+                    canvas.drawRoundRect(frame,dp(4),dp(4),glass);
+                    canvas.drawLine(frame.left,frame.bottom,frame.right,frame.bottom,edge);
+                }
+                return;
             }
-            card.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
-            int width = Math.min(dp(400),getWidth()-dp(28));
-            card.measure(MeasureSpec.makeMeasureSpec(width,MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec((int)(getHeight()*.72f),MeasureSpec.AT_MOST));
-            addView(card,new FrameLayout.LayoutParams(width,Math.min(card.getMeasuredHeight(),(int)(getHeight()*.72f)),Gravity.CENTER));
         }
 
-        private void dismissSentences() {
-            removeAllViews();
-            choosing = false;
-            pressedBlock = -1;
+        private int sentenceAt(MotionEvent event) {
+            int block=hitBlock(event);
+            if(block<0 || block>=maps.size()) return -1;
+            int local=maps.get(block).hit((int)event.getRawX(),(int)event.getRawY(),dp(5));
+            if(local<0) return -1;
+            for(int i=0;i<block;i++) local+=maps.get(i).rows.size();
+            return local;
         }
 
-        @Override protected void onDetachedFromWindow() {
-            removeCallbacks(held);
-            super.onDetachedFromWindow();
+        private void choose(int flat) {
+            if(flat<0) return;
+            for(int i=0;i<maps.size();i++) {
+                int count=maps.get(i).rows.size();
+                if(flat<count) {
+                    readingSession.chooseStart();
+                    playBlocksFromSentence(i,flat);
+                    return;
+                }
+                flat-=count;
+            }
         }
 
         @Override
@@ -1267,18 +1298,16 @@ public class FishOverlayService extends Service {
                 return false;
             }
             int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) removeCallbacks(held);
-            if (choosing) return true;
+            if (action == MotionEvent.ACTION_CANCEL) { preview=-1; invalidate(); return true; }
             if (action == MotionEvent.ACTION_DOWN) {
                 gestureStartY = event.getRawY();
                 gestureStartX = event.getRawX();
                 swiped = false;
                 pressedBlock = hitBlock(event);
-                if (pressedBlock >= 0) postDelayed(held,android.view.ViewConfiguration.getLongPressTimeout());
+                preview=sentenceAt(event); invalidate();
                 return true;
             }
-            if (action == MotionEvent.ACTION_MOVE && (Math.abs(event.getRawX()-gestureStartX)>dp(10)
-                    || Math.abs(event.getRawY()-gestureStartY)>dp(10))) removeCallbacks(held);
+            if(action==MotionEvent.ACTION_MOVE) { preview=sentenceAt(event); invalidate(); }
             if (event.getActionMasked() == MotionEvent.ACTION_MOVE && !swiped
                     && Math.abs(event.getRawY() - gestureStartY) > dp(36)) {
                 swiped = true;
@@ -1298,6 +1327,9 @@ public class FishOverlayService extends Service {
             float x = event.getX();
             float y = event.getY();
 
+            preview=-1; invalidate();
+            if (Math.abs(event.getRawX()-gestureStartX)>dp(14)) return true;
+            if (resumeBtn.contains(x,y)) { choose(resumeAt); return true; }
             if (this.closeScanBtnRect.contains(x, y)) {
                 readingSession.pause();
                 detachScreenCanvasOverlay();
@@ -1318,7 +1350,7 @@ public class FishOverlayService extends Service {
             int selected = hitBlock(event);
             if (selected != pressedBlock) return true;
             if (selected >= 0) {
-                FishOverlayService.this.startReadingFromParagraph(selected);
+                choose(sentenceAt(event));
             }
             // Tapping blank space must never choose an arbitrary nearby paragraph.
             return true;

@@ -1,4 +1,4 @@
-# FishReader Android — 1.9.1-dev
+# FishReader Android — 1.10.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -171,13 +171,21 @@ simuler la latence de lecture du téléphone.
   phrase tronquée. Si les lignes changent ou si le défilement dépasse le texte
   non lu, vérifier le passage et utiliser la sélection manuelle.
 
-## Navigation 1.9.1
+## Navigation 1.10.0
 
-Un toucher bref lit le paragraphe depuis le début. Un appui long ouvre la
-liste de ses phrases. Toucher la troisième lance la lecture à partir de celle-ci,
-puis la suite du document. Pour choisir à nouveau, ouvrir les commandes et
-toucher le bouton de sélection de paragraphe. Un nouveau scan est nécessaire
-si le défilement a invalidé les positions.
+Toucher la phrase directement dans le scan. Le surlignage suit la voix.
+Pendant la lecture, les gestes restent disponibles pour l’application dessous.
+Pour changer de point de départ, ouvrir les commandes puis toucher ▤.
+Après un défilement, relancer le scan si nécessaire.
+
+Reprendre propose la dernière phrase interrompue sur le même écran pendant
+30 minutes, si la phrase et son contexte sont identifiables sans ambiguïté.
+Les empreintes restent en mémoire dans le service. Tout lire et le toucher
+direct restent prioritaires. Vérifier deux phrases sur une même ligne, un
+retour à la ligne, une interruption en troisième phrase et un autre document.
+Les positions sont estimées si les mots de l’OCR ne correspondent pas au texte.
+Sur Android 11 ou ultérieur, les paragraphes de plusieurs phrases peuvent
+déclencher une reconnaissance locale complémentaire lors du scan.
 
 L’ouverture du volet système doit préserver le texte déjà chargé et sa lecture.
 Les captures en attente sont annulées. Vérifier sur One UI que le volet de

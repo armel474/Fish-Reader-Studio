@@ -46,11 +46,16 @@ public class FishAccessibilityService extends AccessibilityService {
         public final String text;
         public final Rect bounds;
         public final List<String> sentences;
+        final List<SentenceMap.Box> words = new ArrayList<>();
 
         public ScreenBlock(String text, Rect bounds, List<String> sentences) {
             this.text = text;
             this.bounds = new Rect(bounds);
-            this.sentences = sentences == null ? new ArrayList<String>() : sentences;
+            this.sentences = new ArrayList<>();
+            if (sentences != null) for (String sentence : sentences) {
+                String clean = SpokenText.clean(sentence);
+                if (!clean.isEmpty()) this.sentences.add(clean);
+            }
         }
     }
 
@@ -367,7 +372,10 @@ public class FishAccessibilityService extends AccessibilityService {
                     String combined = SpeechText.join(previous.text, block.text);
                     Rect bounds = new Rect(a);
                     bounds.union(b);
-                    result.set(index,new ScreenBlock(combined,bounds,SpeechText.split(combined)));
+                    ScreenBlock merged = new ScreenBlock(combined,bounds,SpeechText.split(combined));
+                    merged.words.addAll(previous.words);
+                    merged.words.addAll(block.words);
+                    result.set(index,merged);
                     continue;
                 }
             }
@@ -395,7 +403,30 @@ public class FishAccessibilityService extends AccessibilityService {
             }
         }
         if (!blocks.isEmpty() && !coarseBounds) {
-            callback.onCaptured(reflow(blocks, getResources().getDisplayMetrics().density));
+            List<ScreenBlock> nativeBlocks = reflow(blocks, getResources().getDisplayMetrics().density);
+            boolean needWords = false;
+            for (ScreenBlock b : nativeBlocks) if (b.sentences.size()>1) needWords = true;
+            if (!needWords || android.os.Build.VERSION.SDK_INT < 30) {
+                callback.onCaptured(nativeBlocks);
+                return;
+            }
+            // Keep the native transcript. Use OCR only for word positions within its bounds.
+            if (ocrScanner == null) ocrScanner = new ScreenOcrScanner(this);
+            ocrScanner.capture(new CaptureCallback() {
+                public void onCaptured(List<ScreenBlock> visual) {
+                    for (ScreenBlock b : nativeBlocks) {
+                        for (ScreenBlock v : visual) for (SentenceMap.Box word : v.words) {
+                            if (b.bounds.contains((word.left+word.right)/2,(word.top+word.bottom)/2))
+                                b.words.add(word);
+                        }
+                    }
+                    callback.onCaptured(nativeBlocks);
+                }
+                public void onFailure(String message) {
+                    if (systemPanelVisible()) callback.onFailure(message);
+                    else callback.onCaptured(nativeBlocks);
+                }
+            });
             return;
         }
         if (ocrScanner == null) ocrScanner = new ScreenOcrScanner(this);

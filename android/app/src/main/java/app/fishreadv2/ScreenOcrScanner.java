@@ -89,8 +89,14 @@ final class ScreenOcrScanner {
                             String content = FishAccessibilityService.cleanSocialHeaderPrefix(block.getText());
                             if (bounds != null && !bounds.isEmpty() && !overlapsControl(bounds, excluded)
                                     && !FishAccessibilityService.isUiNoiseBlock(content)) {
-                                blocks.add(new FishAccessibilityService.ScreenBlock(content, bounds,
-                                        FishAccessibilityService.splitIntoSentences(content)));
+                                FishAccessibilityService.ScreenBlock found = new FishAccessibilityService.ScreenBlock(
+                                        content, bounds, FishAccessibilityService.splitIntoSentences(content));
+                                for (Text.Line line : block.getLines()) for (Text.Element word : line.getElements()) {
+                                    Rect r = word.getBoundingBox();
+                                    if (r != null && !r.isEmpty()) found.words.add(new SentenceMap.Box(
+                                            word.getText(), r.left, r.top, r.right, r.bottom));
+                                }
+                                if (!found.sentences.isEmpty()) blocks.add(found);
                             }
                         }
                         blocks.sort(Comparator.comparingInt((FishAccessibilityService.ScreenBlock b) -> b.bounds.top)
