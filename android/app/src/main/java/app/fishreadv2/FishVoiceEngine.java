@@ -193,7 +193,7 @@ public class FishVoiceEngine {
             for (FishVoiceEngine engine : sActiveInstances) {
                 engine.syncLockedVoiceFromPrefs();
                 if (engine.isPlaying) engine.restart(true);
-                else engine.notifyState();
+                else { engine.narrator.cancel(); engine.notifyState(); }
             }
             return;
         }
@@ -210,7 +210,7 @@ public class FishVoiceEngine {
         for (FishVoiceEngine engine : sActiveInstances) {
             engine.speedMultiplier = clamped;
             if (engine.isPlaying) engine.restart(true);
-            else engine.notifyState();
+            else { engine.narrator.cancel(); engine.notifyState(); }
         }
     }
 
@@ -351,6 +351,12 @@ public class FishVoiceEngine {
     }
 
     public void pause() {
+        if (selectedVoice.neural() && narrator.pauseTrack()) {
+            isPlaying = false;
+            isLoading = false;
+            notifyState();
+            return;
+        }
         queue.invalidate();
         narrator.cancel();
         this.isPlaying = false;
@@ -375,6 +381,10 @@ public class FishVoiceEngine {
         }
         stopOtherInstances();
         this.isPlaying = true;
+        if (selectedVoice.neural() && narrator.resumeTrack()) {
+            notifyState();
+            return;
+        }
         restart(true);
     }
 
@@ -401,6 +411,7 @@ public class FishVoiceEngine {
 
     public void nextSentence() {
         if (this.sentences.length != 0 && this.currentIndex < this.sentences.length - 1) {
+            if (!isPlaying) narrator.cancel();
             this.currentIndex++;
             if (this.isPlaying) {
                 speakCurrentSentence();
@@ -412,6 +423,7 @@ public class FishVoiceEngine {
 
     public void previousSentence() {
         if (this.sentences.length != 0 && this.currentIndex > 0) {
+            if (!isPlaying) narrator.cancel();
             this.currentIndex--;
             if (this.isPlaying) {
                 speakCurrentSentence();
@@ -504,6 +516,7 @@ public class FishVoiceEngine {
     }
 
     private void failPlayback(String message) {
+        narrator.cancel();
         pause();
         if (listener != null) listener.onPlaybackError(message);
         else android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show();

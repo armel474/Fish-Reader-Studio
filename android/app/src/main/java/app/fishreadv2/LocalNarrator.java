@@ -26,6 +26,10 @@ final class LocalNarrator {
     private final Context context;
     private volatile long generation;
     private AudioTrack track;
+    private boolean paused;
+    private int frames;
+    private Runnable deadline;
+    private Runnable onEnd;
     private GeneratedAudio waiting;
     private Runnable waitingDone;
     private Runnable waitingStart;
@@ -101,7 +105,12 @@ final class LocalNarrator {
                     }
                 });
             } catch (RuntimeException | IOException | LinkageError failure) {
-                MAIN.post(() -> { if (generation == token) error.run(); });
+                MAIN.post(() -> {
+                    if (generation != token) return;
+                    // A failed prefetch must not strand the queue on resume.
+                    if (paused) cancel();
+                    else error.run();
+                });
             }
         });
     }
@@ -122,20 +131,60 @@ final class LocalNarrator {
                 public void onPeriodicNotification(AudioTrack t) {}
                 public void onMarkerReached(AudioTrack t) { finish(t, done); }
             }, MAIN);
-            output.setNotificationMarkerPosition(pcm.length);
-            output.play();
-            start.run();
-            // Some devices do not deliver the final marker on a static track.
-            MAIN.postDelayed(() -> {
-                if (track != output) return;
-                if (output.getPlaybackHeadPosition() >= pcm.length) finish(output, done);
+            frames = pcm.length;
+            onEnd = done;
+            output.setNotificationMarkerPosition(frames);
+            // Some devices miss the final marker. Count only active playback time.
+            deadline = () -> {
+                if (track != output || paused) return;
+                if (output.getPlaybackHeadPosition() >= frames) finish(output, done);
                 else error.run();
-            }, 1500L + 1000L * pcm.length / audio.getSampleRate());
+            };
+            output.play();
+            armDeadline();
+            start.run();
         } catch (RuntimeException failure) { error.run(); }
     }
 
+    private void armDeadline() {
+        int remaining = Math.max(0,frames-track.getPlaybackHeadPosition());
+        MAIN.postDelayed(deadline,1500L + 1000L*remaining/track.getSampleRate());
+    }
+
+    // All track operations and callbacks are serialized on MAIN.
+    boolean pauseTrack() {
+        if (track == null) return false;
+        if (paused) return true;
+        try {
+            track.pause();
+            paused = true;
+            MAIN.removeCallbacks(deadline);
+            return true;
+        } catch (RuntimeException failure) { return false; }
+    }
+
+    boolean resumeTrack() {
+        if (!paused || track == null) return false;
+        paused = false;
+        try {
+            if (track.getPlaybackHeadPosition() >= frames) finish(track,onEnd);
+            else {
+                track.play();
+                armDeadline();
+            }
+            return true;
+        } catch (RuntimeException failure) { return false; }
+    }
+
+    private void clearTiming() {
+        if (deadline != null) MAIN.removeCallbacks(deadline);
+        deadline = onEnd = null;
+        paused = false;
+    }
+
     private void finish(AudioTrack t, Runnable done) {
-        if (track != t) return;
+        if (track != t || paused) return;
+        clearTiming();
         track = null;
         t.release();
         done.run();
@@ -148,6 +197,7 @@ final class LocalNarrator {
 
     void cancel() {
         generation++;
+        clearTiming();
         waiting = null;
         waitingDone = waitingStart = waitingError = null;
         if (track != null) {

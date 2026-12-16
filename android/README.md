@@ -1,4 +1,4 @@
-# FishReader Android — 1.10.0-dev
+# FishReader Android — 1.10.1-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -9,7 +9,10 @@ projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .p
 Dans Réglages, Taille de la bulle ajuste le bouton au repos de 28 à 56 dp. La valeur par défaut est 40 dp. La zone tactile garde au moins 48 dp. La pilule de lecture reste inchangée.
 
 - Sans document chargé, toucher la bulle lance un scan et propose les blocs.
-- Après un scan réussi, la bulle et la pilule ouvrent les commandes. Le panneau
+- Pendant la lecture, toucher le logo animé pour suspendre la voix. Toucher ▶
+  pour reprendre. Les voix intégrées gardent la position audio si la voix,
+  la vitesse et la phrase restent inchangées. Les trois points ouvrent les commandes.
+  Sans piste chargée, le bouton du haut ouvre également les commandes. Le panneau
   propose lecture/pause, arrêt, sauts de phrase, sélection d'un autre bloc,
   voix, vitesse, nouveau scan et texte copié. Toucher à l'extérieur le replie.
 - Pause suspend la lecture. Stop arrête l'audio et le suivi mais garde le
@@ -95,7 +98,7 @@ pas les essais sur Galaxy S25 Ultra / Android 16.
 
 1. Activer l'option de suivi, rester au repos puis défiler dans l'accueil et les
    réglages : aucun scan spontané. Ouvrir FishReader : aucun autoscan de lui-même.
-2. Scanner un texte dans Meta AI, choisir un bloc et lire. Toucher la pilule :
+2. Scanner un texte dans Meta AI, choisir un bloc et lire. Tester une pause de 60 secondes au milieu de la phrase, reprendre puis toucher ⋯ pour vérifier les
    commandes compactes, position de la bulle conservée, menus voix/vitesse utilisables.
 3. Toucher hors du panneau, puis rouvrir. Tester Pause et Stop : pas de scan ni
    de reprise audio au défilement. Le document conserve ses commandes.

@@ -59,6 +59,7 @@ public class FishOverlayService extends Service {
 
     private View idleCircleView;
     private View verticalPillView;
+    private View playbackButton;
     private View configPanelView;
 
     private GradientDrawable verticalCircleHaloDrawable;
@@ -332,11 +333,18 @@ public class FishOverlayService extends Service {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        attachDragAndClickListener(topCircle, new Runnable() {
-            @Override
-            public void run() {
-                FishOverlayService.this.onIdleCircleTapped();
-            }
+        // Include the padding in the hit target without enlarging the visible symbol.
+        playbackButton = topCircle;
+        topCircle.setContentDescription("Ouvrir les commandes");
+        topCircle.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB) -> {
+            Rect area = new Rect();
+            topCircle.getHitRect(area);
+            area.inset(-dp(5),-dp(5));
+            pill.setTouchDelegate(new android.view.TouchDelegate(area,topCircle));
+        });
+        attachDragAndClickListener(topCircle, () -> {
+            if (voiceEngine.getTotalSentences() > 0) togglePlayback();
+            else onIdleCircleTapped();
         });
 
         View divider = new View(this);
@@ -348,6 +356,7 @@ public class FishOverlayService extends Service {
 
         TextView dotsBtn = new TextView(this);
         dotsBtn.setText("⋯");
+        dotsBtn.setContentDescription("Ouvrir les commandes de lecture");
         dotsBtn.setTextColor(Color.parseColor("#F5F2EB"));
         dotsBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19.0f);
         dotsBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -922,6 +931,8 @@ public class FishOverlayService extends Service {
             }
         }
 
+        if (playbackButton != null) playbackButton.setContentDescription(isPlaying
+                ? "Mettre en pause" : totalSents > 0 ? "Reprendre la lecture" : "Ouvrir les commandes");
         if (this.verticalCircleSymbolView != null && this.verticalCircleHaloDrawable != null) {
             if (isPlaying) {
                 this.verticalCircleSymbolView.setText("ıǀı");
@@ -976,6 +987,7 @@ public class FishOverlayService extends Service {
     }
 
     private void attachDragAndClickListener(View target, final Runnable onTap) {
+        if (onTap != null) target.setOnClickListener(v -> onTap.run());
         target.setOnTouchListener(new View.OnTouchListener() {
             private int initialX;
             private int initialY;
@@ -999,7 +1011,7 @@ public class FishOverlayService extends Service {
 
                     case MotionEvent.ACTION_UP:
                         if (!this.moved && onTap != null) {
-                            onTap.run();
+                            v.performClick();
                             return true;
                         }
                         if (!this.moved) {

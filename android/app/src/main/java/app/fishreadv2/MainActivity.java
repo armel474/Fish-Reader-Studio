@@ -170,7 +170,7 @@ public class MainActivity extends Activity {
             boolean access = isAccessibilityServiceEnabled();
             LinearLayout first = card(root, "Lire à l’écran");
             stack(first, label(overlay && access
-                    ? "Touche directement une phrase ou choisis Reprendre pour retrouver ta lecture."
+                    ? "Touche une phrase pour démarrer. Touche le logo animé pour faire pause, puis ▶ pour reprendre. Les trois points ouvrent les commandes."
                     : "Deux autorisations permettent d’afficher la bulle et de repérer le texte à ta demande.", 16, palette.muted), 8);
             if (!overlay) stack(first, action("Autoriser la bulle", true, v -> requestOverlayPermission()), 14);
             if (!access) stack(first, action("Activer l’accessibilité", overlay, v -> openAccessibilitySettings()), 10);
