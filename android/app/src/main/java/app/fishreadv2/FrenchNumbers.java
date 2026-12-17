@@ -12,6 +12,31 @@ final class FrenchNumbers {
     private static final String[] TENS={"","","vingt","trente","quarante","cinquante","soixante"};
     private static final String[] MONTHS={"","janvier","février","mars","avril","mai","juin","juillet",
         "août","septembre","octobre","novembre","décembre"};
+    private static final Pattern FIRST_DAY=Pattern.compile(
+        "(?iu)(?<![\\p{L}\\p{N}])0?1(?: *(?:er|ᵉʳ))? +(?=(?:"+String.join("|",java.util.Arrays.copyOfRange(MONTHS,1,13))+")\\b)");
+    private static final Pattern ORDINAL=Pattern.compile(
+        "(?iu)(?<![\\p{L}\\p{N}])([1-9][0-9]{0,2})(er|ᵉʳ|re|ʳᵉ|ère|e|ᵉ|ème|eme)(s?)(?![\\p{L}\\p{N}])");
+    private static String ordinals(String text) {
+        Matcher m=ORDINAL.matcher(text);
+        StringBuffer out=new StringBuffer();
+        while(m.find()){
+            int n=Integer.parseInt(m.group(1));
+            String suffix=m.group(2).toLowerCase(java.util.Locale.ROOT);
+            String name;
+            if(n==1 || suffix.contains("r") || suffix.contains("ʳ")){
+                if(n!=1) continue;
+                name=suffix.equals("re") || suffix.equals("ʳᵉ") || suffix.equals("ère")?"première":"premier";
+            } else {
+                String base=words(n,false);
+                if(base.endsWith("e")) base=base.substring(0,base.length()-1);
+                if(base.endsWith("q")) base+="u";
+                if(base.endsWith("f")) base=base.substring(0,base.length()-1)+"v";
+                name=base+"ième";
+            }
+            m.appendReplacement(out,name+m.group(3));
+        }
+        return m.appendTail(out).toString();
+    }
     private static final Pattern VALUE=Pattern.compile(
         "(?<!\\d)(?:(\\d{4})-(\\d{2})-(\\d{2})|([01]?\\d|2[0-3]) *(?:h *|:)([0-5]\\d)(?!\\d)"
         +"|(1er)\\b|(?:([$€]) *)?(\\d{1,3}(?: \\d{3})+(?!\\d)|\\d+)(?:[,.](\\d+))?(?: *([$€%]|km\\b|kg\\b|CAD\\b|USD\\b))?)");
@@ -81,7 +106,10 @@ final class FrenchNumbers {
         return value;
     }
     static String expand(String text) {
-        Matcher m=VALUE.matcher(text.replace(' ',' ').replace(' ',' '));
+        text=text.replace(' ',' ').replace(' ',' ');
+        text=ordinals(FIRST_DAY.matcher(text).replaceAll("premier "));
+        text=text.replaceAll("(?<![\\p{L}0-9])([01]?[0-9]|2[0-3]) *h\\b(?! *[0-9])","$1h00");
+        Matcher m=VALUE.matcher(text);
         StringBuffer out=new StringBuffer();
         while (m.find()) {
             String value=say(m);

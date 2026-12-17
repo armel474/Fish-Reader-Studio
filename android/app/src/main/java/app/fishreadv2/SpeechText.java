@@ -34,10 +34,20 @@ final class SpeechText {
         return full.substring(positions[a],positions[a+seen.length()-1]+1);
     }
 
+    private static final Pattern LINK_WORD=Pattern.compile(
+            "(?iu)\\b(?:sur|du|des|les|dans|avec|au|aux|selon|le|la|entre|vers|par|en|auprès de)$");
+    private static final Pattern QUEBEC_DOT=Pattern.compile("(?iu)\\bqu[eé]bec *\\.$");
+    private static final Pattern CA_START=Pattern.compile("(?iu)^ *ca(?![\\p{L}\\p{N}])");
+    private static final Pattern PROFILE=Pattern.compile("(?iu)\\bprofil$");
+    private static final Pattern GOOGLE=Pattern.compile("(?iu)^google\\b");
+
     static boolean continues(String left, String right) {
         left = left.trim();
         right = right.trim();
         if (left.isEmpty() || right.isEmpty() || LIST.matcher(right).find()) return false;
+        if (LINK_WORD.matcher(left).find()
+                || (QUEBEC_DOT.matcher(left).find() && CA_START.matcher(right).lookingAt())
+                || (PROFILE.matcher(left).find() && GOOGLE.matcher(right).lookingAt())) return true;
         if (left.endsWith(",") || left.endsWith(";")) return true;
         if (left.endsWith(" ou") || left.endsWith(" et") || left.endsWith(" chez")
                 || left.endsWith(" de") || left.endsWith(" une") || left.endsWith(" un")
@@ -76,6 +86,8 @@ final class SpeechText {
             while (m.find()) {
                 int end = m.end();
                 if (end < text.length()) {
+                    if (text.charAt(m.start())=='.' && CA_START.matcher(text).region(end,text.length()).lookingAt()
+                            && (text.charAt(end)!=' ' || QUEBEC_DOT.matcher(text).region(from,end).find())) continue;
                     if (SHORT.matcher(text.substring(Math.max(from, end - 10), end)).find()) continue;
                     if (m.start() == 1 && text.charAt(1) == '.' && Character.isDigit(text.charAt(0))) continue;
                     if ((m.group().startsWith("…") || m.group().startsWith("..."))

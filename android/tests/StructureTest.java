@@ -23,6 +23,12 @@ public class StructureTest {
         expect("Le prix est de 3,14 €.Merci.", "Le prix est de 3,14 €.", "Merci.");
         expect("Va sur https://Site.Exemple.fr puis lis.", "Va sur https://Site.Exemple.fr puis lis.");
         expect("1. Un point\n2. Autre point", "1. Un point","2. Autre point");
-        System.out.println("13 structure checks passed");
+        expect("Un bilan du\n90e jour. Le site apparaît sur\nGoogle.", "Un bilan du 90e jour.", "Le site apparaît sur Google.");
+        expect("Selon Québec. ca, la date est fixée.", "Selon Québec. ca, la date est fixée.");
+        expect("Selon Québec.\nca, la date est fixée.", "Selon Québec. ca, la date est fixée.");
+        expect("Fin. Ca va ?", "Fin.", "Ca va ?");
+        expect("Le profil\nGoogle est là.", "Le profil Google est là.");
+        expect("Pour les\nPME.\n• Un autre point", "Pour les PME.", "• Un autre point");
+        System.out.println("19 structure checks passed");
     }
 }
