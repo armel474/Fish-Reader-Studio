@@ -1,4 +1,4 @@
-# FishReader Android — 1.13.0-dev
+# FishReader Android — 1.13.1-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -10,7 +10,7 @@ Dans Réglages, Taille de la bulle ajuste le bouton au repos de 28 à 56 dp. La 
 
 - Sans document chargé, toucher la bulle lance un scan et propose les blocs.
 - Pendant la lecture, toucher le logo animé pour suspendre la voix. Toucher ▶
-  pour reprendre. Les voix intégrées gardent la position audio si la voix,
+  pour reprendre. Les voix installées gardent la position audio si la voix,
   la vitesse et la phrase restent inchangées. Les trois points ouvrent les commandes.
   Sans piste chargée, le bouton du haut ouvre également les commandes. Le panneau
   propose lecture/pause, arrêt, sauts de phrase, sélection d'un autre bloc,
@@ -23,7 +23,7 @@ Dans Réglages, Taille de la bulle ajuste le bouton au repos de 28 à 56 dp. La 
   cette action, fermer la sélection, défiler puis relancer le scan.
 
 - Dans la version de test, ouvrir les commandes puis Comparer le texte pour consulter la phrase captée et sa préparation vocale. Le panneau efface cet aperçu à la fermeture.
-- Les voix intégrées utilisent une piste en continu et préparent jusqu’à trois phrases supplémentaires. Les grilles courtes et alignées se lisent par ligne avec les en-têtes identifiés.
+- Les voix installées utilisent une piste en continu et préparent jusqu’à trois phrases supplémentaires. Les grilles courtes et alignées se lisent par ligne avec les en-têtes identifiés.
 
 ## Suivi du défilement
 
@@ -59,8 +59,7 @@ la segmentation a changé ; il ne doit pas supprimer un passage incertain.
 Accueil, Voix et Réglages sont accessibles séparément. Les thèmes Papier, Sépia
 et Nuit reprennent les jetons du design original et s'appliquent à l'application
 et aux commandes flottantes. Aucun compte ni service de synchronisation n'est
-ajouté. La permission INTERNET est explicitement retirée de l'APK, y compris
-lorsqu'une dépendance la déclare.
+ajouté. La permission INTERNET permet de télécharger les voix sur demande. Aucun texte ni capture n’est transmis au téléchargeur.
 
 L'extraction combine accessibilité et OCR ML Kit latin embarqué. Les champs de
 message et les petits contrôles identifiables sont exclus des candidats et des
@@ -68,7 +67,9 @@ zones OCR. Les grands éditeurs de document ne sont pas exclus par leur seul
 caractère éditable. L'OCR nécessite Android 11+, et un écran protégé peut refuser
 la capture.
 
-Supertonic 3 est sélectionné au premier démarrage de cette version. Les quatre profils suivent l’ordre du comparatif (0, 5, 2, 7). Pocket TTS propose Estelle et Paul avec les poids français sans clonage. Toucher Voix, sélectionner un profil puis Écouter un exemple. La première lecture de chaque moteur extrait ses fichiers en stockage privé. L’APK et les modèles extraits occupent ensemble environ 700 Mo, hors bibliothèques natives, données antérieures et cache.
+Dans Voix, télécharger un ou deux packs en Wi-Fi, puis sélectionner un profil et toucher Écouter un exemple. Supertonic 3 (129 Mo depuis GitHub) propose quatre profils dans l’ordre du comparatif (0, 5, 2, 7). Pocket TTS (234 Mo depuis Hugging Face) propose Estelle et Paul sans clonage. Laisser l’application ouverte pendant le téléchargement. En cas de coupure, relancer le téléchargement pour reprendre si le serveur le permet.
+
+Les fichiers sont vérifiés par SHA-256 avant installation dans le dossier privé voices-113. Les deux packs installés occupent environ 379 Mo. Mettre à jour sans désinstaller pour les conserver. Effacer les données de l’application supprime les voix.
 
 Les dates ISO, heures, montants, nombres et pourcentages sont développés pour la synthèse uniquement. Les sigles sont préparés selon le moteur. Les formats ambigus restent à contrôler, notamment les nombres avec séparateurs anglophones. Une erreur OCR peut toujours modifier un chiffre. Utiliser Comparer le texte dans les commandes avant de signaler un problème de prononciation.
 
@@ -93,10 +94,19 @@ sh gradlew assembleDebug lintDebug --no-daemon
 APK : `android/app/build/outputs/apk/debug/app-debug.apk`.
 Le premier build télécharge Gradle, le plugin Android et les dépendances ML Kit.
 Le workflow `.github/workflows/android-debug.yml` exécute les tests, compile,
-lance lint et vérifie l'absence de permission INTERNET avant de conserver l'APK
+lance lint et vérifie la permission INTERNET, la taille inférieure à 100 Mo et l’absence des modèles vocaux dans l’APK avant de le conserver
 comme artefact pendant trente jours. Il réutilise une clé de développement via le
 cache GitHub Actions ; une première installation signée autrement peut refuser
 la mise à jour. Ce mécanisme ne remplace pas une clé de signature de production.
+
+Pour tester les téléchargements après compilation, depuis android, utiliser JDK 17 et les dépendances déjà résolues par Gradle. Le test télécharge les deux packs dans un dossier temporaire, vérifie le rejet d’un fichier corrompu, la reprise d’écriture et la réutilisation locale. Pour le lancer sans réseau, passer à la classe de test le chemin de l’archive Supertonic puis celui du dossier des quatre fichiers Pocket.
+
+```sh
+deps=$(find ~/.gradle/caches/modules-2/files-2.1 -name 'commons-compress-1.27.1.jar' -o -name 'commons-io-2.16.1.jar' -o -name 'commons-lang3-3.16.0.jar' | paste -sd: -)
+mkdir -p build/voice-tests
+javac -cp "$deps" -d build/voice-tests app/src/main/java/app/fishreadv2/VoiceFiles.java tests/VoiceFilesTest.java
+java -cp "build/voice-tests:$deps" app.fishreadv2.VoiceFilesTest
+```
 
 Les tests Java couvrent les résultats de scan obsolètes et le périmètre d'une
 session : aucun suivi au repos, pause respectée, changement de fenêtre/document,
