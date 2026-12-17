@@ -327,7 +327,7 @@ public class MainActivity extends Activity {
             swipe.setText("Autoriser le glissement de secours");
             swipe.setTextColor(Color.parseColor(palette.ink));
             swipe.setChecked(prefs.getBoolean("swipe_fallback",false));
-            swipe.setOnCheckedChangeListener((v,value)->prefs.edit().putBoolean("swipe_fallback",value).apply());
+            swipe.setOnCheckedChangeListener((v,checked)->prefs.edit().putBoolean("swipe_fallback",checked).apply());
             stack(options,swipe,12);
             stack(options,label("Si Android refuse le défilement, Vespr Vox peut simuler un glissement dans la zone de lecture active. La distance dépend de l’application.",14,palette.muted),4);
             LinearLayout privacy = card(root, "Confidentialité");
