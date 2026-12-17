@@ -9,7 +9,7 @@ import android.view.*;
 import android.widget.ImageView;
 
 /** A separate small window so the rest of the screen stays touchable. */
-final class AdvanceButton extends ImageView {
+final class AdvanceButton extends android.widget.FrameLayout {
     private final WindowManager wm;
     private final WindowManager.LayoutParams params;
     private final SharedPreferences prefs;
@@ -28,10 +28,11 @@ final class AdvanceButton extends ImageView {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
         params.gravity=Gravity.TOP|Gravity.START;
-        setImageResource(R.drawable.ic_chevron_up);
-        setRotation(180);
-        setColorFilter(context.getColor(R.color.ic_launcher_background));
-        setScaleType(ScaleType.CENTER);
+        ImageView icon=new ImageView(context);
+        icon.setImageResource(R.drawable.ic_chevron_up);
+        icon.setRotation(180);
+        icon.setColorFilter(context.getColor(R.color.ic_launcher_background));
+        addView(icon,new LayoutParams(dp(24),dp(24),Gravity.CENTER));
         setOnClickListener(v->next.run());
         setOnLongClickListener(v->{toggle.run();return true;});
     }
