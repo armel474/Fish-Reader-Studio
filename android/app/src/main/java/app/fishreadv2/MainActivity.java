@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        downloads.removeCallbacks(refreshDownload);
         visible = false;
         super.onStop();
     }
@@ -160,6 +161,11 @@ public class MainActivity extends Activity {
         title.setTypeface(Typeface.SERIF);
         stack(root, title, 6);
         if (selectedSection == 0) {
+            if (!VoicePacks.ready(this,false) && !VoicePacks.ready(this,true)) {
+                LinearLayout setup=card(root,"Installer une voix");
+                stack(setup,label("Choisis un moteur une fois pour lire ensuite hors ligne.",16,palette.muted),8);
+                stack(setup,action("Choisir les voix",true,v->{selectedSection=1; buildUi();}),12);
+            }
             boolean overlay = Settings.canDrawOverlays(this);
             boolean access = isAccessibilityServiceEnabled();
             LinearLayout first = card(root, "Lire à l’écran");
@@ -210,7 +216,7 @@ public class MainActivity extends Activity {
             });
             stack(speed, sample, 12);
             LinearLayout voices = card(root, "Français hors ligne");
-            stack(voices, label("Choisis une voix de synthèse, puis écoute le même extrait. Le premier chargement peut prendre quelques secondes.", 15, palette.muted), 8);
+            stack(voices, label("Télécharge un ou deux packs, de préférence en Wi-Fi. Les voix restent sur ce téléphone après les mises à jour. Le texte est lu localement.", 15, palette.muted), 8);
             voiceList = new LinearLayout(this);
             voiceList.setOrientation(LinearLayout.VERTICAL);
             stack(voices, voiceList, 6);
@@ -328,14 +334,53 @@ public class MainActivity extends Activity {
         if (speedText != null) speedText.setText(String.format(Locale.FRANCE, "%.2f ×", voiceEngine.getSpeedMultiplier()));
     }
 
+    private final android.os.Handler downloads=new android.os.Handler(android.os.Looper.getMainLooper());
+    private TextView downloadStatus;
+    private final Runnable refreshDownload=new Runnable() {
+        @Override public void run() {
+            if (voiceList==null) return;
+            if (!VoicePacks.busy()) { renderVoices(); return; }
+            if (downloadStatus!=null) downloadStatus.setText(VoicePacks.status(VoicePacks.active(true)));
+            downloads.postDelayed(this,500);
+        }
+    };
+
     private void renderVoices() {
+        downloads.removeCallbacks(refreshDownload);
+        downloadStatus=null;
         if (voiceList == null) return;
         voiceList.removeAllViews();
+        if (VoicePacks.busy()) downloads.postDelayed(refreshDownload,500);
+        boolean installed=VoicePacks.ready(this,false) || VoicePacks.ready(this,true);
+        sample.setEnabled(installed);
+        sample.setAlpha(installed?1f:0.45f);
         java.util.List<FishVoiceEngine.VoiceSpec> list = voiceEngine.voices();
         for (boolean pocket:new boolean[]{false,true}) {
             TextView heading=label(pocket?"Pocket TTS":"Supertonic 3",19,palette.ink);
             heading.setTypeface(Typeface.SERIF,Typeface.BOLD);
             stack(voiceList,heading,16);
+            if (!VoicePacks.ready(this,pocket)) {
+                boolean active=VoicePacks.active(pocket);
+                String info=pocket?"Estelle et Paul · Hugging Face":"4 voix · GitHub";
+                stack(voiceList,label(info,15,palette.muted),6);
+                String status=VoicePacks.status(pocket);
+                if (active || status!=null) {
+                    TextView progress=label(status==null?"Vérification…":status,15,palette.muted);
+                    stack(voiceList,progress,6);
+                    if (active) downloadStatus=progress;
+                }
+                String title=active?"Suspendre":(status==null?"Télécharger":"Reprendre")+(pocket?" · 234 Mo":" · 129 Mo");
+                TextView button=action(title,!active,v->{
+                    if (active) VoicePacks.cancel();
+                    else VoicePacks.start(this,pocket);
+                    renderVoices();
+                });
+                button.setEnabled(active || !VoicePacks.busy());
+                button.setAlpha(button.isEnabled()?1f:0.45f);
+                stack(voiceList,button,10);
+                continue;
+            }
+            stack(voiceList,label("Disponible hors ligne",14,palette.muted),6);
             LinearLayout pair=null;
             for (FishVoiceEngine.VoiceSpec spec:list) {
                 if (spec.pocket()!=pocket) continue;

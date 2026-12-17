@@ -57,17 +57,13 @@ final class LocalNarrator {
 
     // Copy each verified asset once, only when its engine is selected.
     private File install(boolean pocket) throws IOException {
-        File root=new File(context.getNoBackupFilesDir(),"voices-113");
-        if (!root.isDirectory() && !root.mkdirs()) throw new IOException();
-        String[] names=pocket ? new String[]{"model.safetensors","tokenizer.json","french.yaml",
-                "estelle.safetensors","paul.safetensors"} :
-                new String[]{"duration_predictor.int8.onnx","text_encoder.int8.onnx","vector_estimator.int8.onnx",
-                        "vocoder.int8.onnx","tts.json","unicode_indexer.bin","voice.bin"};
-        for (String name:names) {
+        File root=VoicePacks.dir(context);
+        if (!VoicePacks.ready(context,pocket)) throw new IOException("Voix manquante");
+        if (pocket && !new File(root,"french.yaml").isFile()) {
+            String name="french.yaml";
             File dest=new File(root,name);
-            if (dest.isFile()) continue;
             File tmp=new File(root,name+".tmp");
-            try (java.io.InputStream in=context.getAssets().open("voices/"+name);
+            try (java.io.InputStream in=context.getAssets().open(name);
                     FileOutputStream out=new FileOutputStream(tmp)) {
                 byte[] buf=new byte[131072];
                 int n;

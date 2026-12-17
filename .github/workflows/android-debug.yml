@@ -36,7 +36,7 @@ jobs:
           key: pocket-arm64-v1-${{ hashFiles('android/pocket/Cargo.toml') }}
       - name: Build Pocket TTS ARM64
         run: bash android/pocket/build.sh
-      - name: Prepare verified offline French voices
+      - name: Prepare offline engines and licences
         run: bash android/voices.sh
       - name: Reuse development signing key
         uses: actions/cache@v4
@@ -54,21 +54,23 @@ jobs:
       - name: Build debug APK and check Android lint
         working-directory: android
         run: sh gradlew assembleDebug lintDebug --no-daemon
-      - name: Verify the APK has no internet permission
+      - name: Check lightweight APK and voice download permission
         working-directory: android
         run: |
-          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions app/build/outputs/apk/debug/app-debug.apk > build-permissions.txt
-          if grep -q 'android.permission.INTERNET' build-permissions.txt; then
-            cat build-permissions.txt
-            exit 1
-          fi
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions "$apk" > build-permissions.txt
+          grep -q 'android.permission.INTERNET' build-permissions.txt
+          test "$(stat -c %s "$apk")" -lt 100000000
+          unzip -Z1 "$apk" > contents.txt
+          grep -q '^assets/french.yaml$' contents.txt
+          if grep -Eq '^assets/(voices/|piper.zip)' contents.txt; then exit 1; fi
       - name: Print lint errors if a check fails
         if: failure()
         working-directory: android
         run: cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         with:
-          name: FishReader-1.13.0-dev-debug
+          name: FishReader-1.13.1-dev-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30

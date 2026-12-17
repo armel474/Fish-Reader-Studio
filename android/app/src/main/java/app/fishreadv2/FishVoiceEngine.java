@@ -39,6 +39,11 @@ public class FishVoiceEngine {
         String id = prefs.getString(KEY_VOICE_ID, "");
         selectedVoice = available.get(0);
         for (VoiceSpec spec : available) if (spec.id.equals(id)) selectedVoice = spec;
+        if (!VoicePacks.ready(context,selectedVoice.pocket())) {
+            selectedVoice=available.get(0);
+            if (!VoicePacks.ready(context,false) && VoicePacks.ready(context,true))
+                selectedVoice=available.get(4);
+        }
         return selectedVoice;
     }
 
@@ -86,7 +91,7 @@ public class FishVoiceEngine {
 
     public void setSelectedVoiceById(String voiceId) {
         for (VoiceSpec spec : available) {
-            if (!spec.id.equals(voiceId)) continue;
+            if (!spec.id.equals(voiceId) || !VoicePacks.ready(context,spec.pocket())) continue;
             prefs.edit().putString(KEY_VOICE_ID, spec.id).apply();
             for (FishVoiceEngine engine : sActiveInstances) {
                 engine.syncLockedVoiceFromPrefs();
@@ -323,6 +328,10 @@ public class FishVoiceEngine {
         isLoading = true;
         notifyState();
         syncLockedVoiceFromPrefs();
+        if (!VoicePacks.ready(context,selectedVoice.pocket())) {
+            failPlayback("Ouvre Fish Reader → Voix pour télécharger une voix.");
+            return;
+        }
         for (int i=0;i<=3;i++) enqueue(currentIndex+i);
     }
 

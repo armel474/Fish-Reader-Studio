@@ -436,8 +436,9 @@ public class FishOverlayService extends Service {
         voicePickerButton = compactButton("Voix ▾", "Choisir la voix", () -> {
             android.widget.PopupMenu menu = new android.widget.PopupMenu(this, voicePickerButton);
             List<FishVoiceEngine.VoiceSpec> voices = voiceEngine.voices();
+            voices.removeIf(spec -> !VoicePacks.ready(this,spec.pocket()));
             if (voices.isEmpty()) {
-                Toast.makeText(this, "Vérifie les voix dans Fish Reader.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Télécharge une voix dans Fish Reader → Voix.", Toast.LENGTH_SHORT).show();
                 return;
             }
             for (int i = 0; i < voices.size(); i++) {

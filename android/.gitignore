@@ -12,5 +12,5 @@ app/libs/sherpa.aar
 app/src/main/assets/piper.zip
 app/src/main/assets/voices/
 app/src/main/assets/kyutai.txt
-app/src/main/assets/supertone-code.txt
+app/src/main/assets/french.yaml
 app/src/main/jniLibs/arm64-v8a/libfishpocket.so
