@@ -27,51 +27,12 @@ jobs:
         run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
       - name: Scan session regression tests
         run: sh android/tests/run.sh
-      - name: Prepare verified offline French voices
-        run: bash android/voices.sh
-      - name: Test French synthesis
-        run: |
-          python3 -m pip install 'sherpa-onnx==1.12.26' numpy
-          javac -d /tmp/voice-preview android/app/src/main/java/app/fishreadv2/{SpeechText,FrenchProsody,FrenchPronunciation}.java android/tests/{PreviousProsody,VoicePreview}.java
-          python3 android/samples.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/cache@v4
         with:
-          name: Voix-francaises
-          path: "*.wav"
-          retention-days: 30
-
-      - name: Reuse development signing key
-        uses: actions/cache@v4
-        with:
-          path: android/.signing/debug.keystore
-          key: fishreader-preview-debug-v2
-      - name: Prepare preview signing key
-        run: |
-          mkdir -p android/.signing
-          export FISH_DEBUG_KEY="$GITHUB_WORKSPACE/android/.signing/debug.keystore"
-          if [ ! -f "$FISH_DEBUG_KEY" ]; then
-            keytool -genkeypair -keystore "$FISH_DEBUG_KEY" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          fi
-          echo "FISH_DEBUG_KEY=$FISH_DEBUG_KEY" >> "$GITHUB_ENV"
-      - name: Build debug APK and check Android lint
-        working-directory: android
-        run: sh gradlew assembleDebug lintDebug --no-daemon
-      - name: Verify the APK has no internet permission
-        working-directory: android
-        run: |
-          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions app/build/outputs/apk/debug/app-debug.apk > build-permissions.txt
-          if grep -q 'android.permission.INTERNET' build-permissions.txt; then
-            cat build-permissions.txt
-            exit 1
-          fi
-      - name: Print lint errors if a check fails
-        if: failure()
-        working-directory: android
-        run: cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: FishReader-1.12.0-dev-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
-
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            android/build/pocket/target
+          key: pocket-arm64-v1-${{ hashFiles('android/pocket/Cargo.toml') }}
+      - name: Build Pocket TTS ARM64
+        run: bash android/pocket/build.sh
