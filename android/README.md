@@ -1,4 +1,4 @@
-# Vespr Vox Android — 1.16.0-dev
+# Vespr Vox Android — 1.16.1-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Vespr Vox utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -33,11 +33,13 @@ Dans Réglages, Taille de la bulle ajuste le bouton au repos de 28 à 56 dp. La 
 
 ## Suivi du défilement
 
-Le défilement assisté est proposé aux nouvelles installations. Les anciens réglages sont conservés.
+Le défilement assisté est proposé aux nouvelles installations. Les anciens réglages sont conservés. Deux flèches apparaissent par défaut dès la sélection d’un texte à l’écran, pendant la lecture et en pause, quel que soit le mode. On peut les déplacer et régler leur taille ou les masquer dans Réglages → Défilement. Elles ne concernent ni la bibliothèque ni le texte copié.
 
-- Écran visible conserve la lecture chargée sans chercher de suite.
+En lecture, ↓ cherche la suite du passage chargé. ↑ suspend la lecture après un déplacement accepté et propose de choisir une phrase plus haut. En pause ou en sélection, les deux directions ouvrent une nouvelle sélection. L’appui long sur ↓ bascule le mode automatique pour la lecture en cours. En cas de refus par Android, le glissement de secours est facultatif. Seul un geste explicite permet de l’essayer dans une fenêtre sans zone de défilement déclarée.
+
+- Écran visible conserve la lecture chargée. Un appui explicite sur ↓ pendant la lecture active le suivi pour la session.
 - Suivi manuel ajoute la suite après un défilement de l’utilisateur.
-- Défilement assisté ajoute une flèche déplaçable. Un appui avance et un appui long change le mode automatique pour la session.
+- Défilement assisté attend un geste ou une pression sur ↓ avant de rechercher la suite.
 - Lecture automatique cherche la suite lorsqu’il reste deux phrases, d’abord dans le texte accessible puis par défilement Android. Si une zone défilable sûre refuse l’action et si l’option est activée, un glissement simulé de 64 % est tenté.
 
 Le suivi conserve le son déjà préparé. Un rapprochement ambigu ou une page répétée suspend les avances. Une sélection est proposée après le dernier extrait si la capture est exploitable. Les mesures locales de durée de synthèse et de manque de données audio sont disponibles sous VesprAudio en mode debug, sans texte lu.
@@ -60,7 +62,7 @@ et Nuit reprennent les jetons du design original et s'appliquent à l'applicatio
 et aux commandes flottantes. Aucun compte ni service de synchronisation n'est
 ajouté. La connexion sert à télécharger les voix et, après confirmation, à charger les liens partagés. L’analyse de l’écran et la synthèse se font localement.
 
-L'extraction combine accessibilité et OCR ML Kit latin embarqué. Les champs de
+Sur Android 11 et plus, chaque scan complète le texte accessible avec les lignes reconnues localement par ML Kit dans les zones non couvertes. Cela permet de lire un PDF même si Android ne fournit que le texte de la barre d’outils. Si les caractères sont très petits, agrandir la page ou ouvrir le PDF dans la bibliothèque. Les champs de
 message et les petits contrôles identifiables sont exclus des candidats et des
 zones OCR. Les grands éditeurs de document ne sont pas exclus par leur seul
 caractère éditable. L'OCR nécessite Android 11+, et un écran protégé peut refuser

@@ -629,12 +629,61 @@ public class FishOverlayService extends Service {
     }
 
     private void refreshAdvance(){
-        boolean show=!destroyed && !systemSurface && !capturingPage && !terminalPage
-                && (mode()==ContinuousReading.ASSISTED || mode()==ContinuousReading.AUTO)
-                && currentUiState==UI_STATE_VERTICAL_PILL && readingSession.hasScreenSource()
-                && voiceEngine!=null && voiceEngine.isPlaying() && canDrawOverlays();
-        if(advance==null && show) advance=new AdvanceButton(this,()->advancePage(false),this::toggleAuto);
-        if(advance!=null) advance.display(show,mode()==ContinuousReading.AUTO,follow.pending());
+        boolean playing=voiceEngine!=null && voiceEngine.isPlaying() && currentUiState==UI_STATE_VERTICAL_PILL;
+        boolean show=!destroyed && !systemSurface && !capturingPage && !scanSession.isPending()
+                && !selectionScrollRequested && readingSession.hasDocument() && !sourcePackage.isEmpty()
+                && (currentUiState==UI_STATE_VERTICAL_PILL || currentUiState==UI_STATE_SCAN_SELECT && screenCanvasAttached)
+                && getSharedPreferences("fish_reader_prefs",MODE_PRIVATE).getBoolean("show_arrows",true)
+                && canDrawOverlays();
+        if(advance==null && show) advance=new AdvanceButton(this,()->navigate(false),()->navigate(true),this::toggleAuto);
+        if(advance!=null) advance.display(show,mode()==ContinuousReading.AUTO,follow.pending(),playing);
+    }
+
+    private boolean sameWindow(FishAccessibilityService svc){
+        return !destroyed && !MainActivity.visible && !BookActivity.visible && svc!=null && !systemSurface
+                && !svc.systemPanelVisible() && readingSession.matches(svc.getDocumentScope())
+                && sourcePackage.equals(svc.getForegroundPackage());
+    }
+
+    private void scrollRefused(){
+        boolean fallback=getSharedPreferences("fish_reader_prefs",MODE_PRIVATE).getBoolean("swipe_fallback",false);
+        Toast.makeText(this,fallback?"Impossible de défiler ici. Vérifie la limite de la page.":
+                "Défilement refusé. Essaie le glissement de secours dans Réglages.",Toast.LENGTH_LONG).show();
+    }
+
+    private void navigate(boolean forward){
+        if(follow.pending() || selectionScrollRequested || scanSession.isPending()) return;
+        FishAccessibilityService svc=FishAccessibilityService.getInstance();
+        if(!sameWindow(svc)){
+            Toast.makeText(this,"Fenêtre non reconnue. Relance le scan dans le document.",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if(forward && currentUiState==UI_STATE_VERTICAL_PILL && voiceEngine.isPlaying()
+                && !terminalPage && !movedPage && !currentBlocks.isEmpty() && !pageText.isEmpty()){
+            int before=sessionMode;
+            if(mode()==ContinuousReading.SCREEN) sessionMode=ContinuousReading.ASSISTED;
+            advancePage(false);
+            if(!follow.pending()) sessionMode=before;
+            return;
+        }
+        // Remove the touchable selection before dispatching a gesture to the underlying app.
+        boolean selecting=currentUiState==UI_STATE_SCAN_SELECT;
+        selectionScrollRequested=true;
+        refreshAdvance();
+        if(selecting) detachScreenCanvasOverlay();
+        if(!svc.scrollContent(null,scanScope,forward,true)){
+            selectionScrollRequested=false;
+            if(selecting) attachInteractiveScanCanvas();
+            refreshAdvance();
+            scrollRefused();
+            return;
+        }
+        readingSession.pause();
+        if(voiceEngine.isPlaying()) voiceEngine.pause();
+        detachScreenCanvasOverlay();
+        movedPage=true;
+        uncertain=null;
+        scheduleSelectionRefresh();
     }
 
     private void toggleAuto(){
@@ -709,7 +758,7 @@ public class FishOverlayService extends Service {
     }
 
     private void advancePage(boolean automatic){
-        if(MainActivity.visible || BookActivity.visible)return;
+        if(MainActivity.visible || BookActivity.visible || selectionScrollRequested)return;
         if(follow.pending() || terminalPage || movedPage || currentBlocks.isEmpty() || pageText.isEmpty()
                 || !voiceEngine.isPlaying() || currentUiState!=UI_STATE_VERTICAL_PILL) return;
         FishAccessibilityService svc=FishAccessibilityService.getInstance();
@@ -729,9 +778,9 @@ public class FishOverlayService extends Service {
                 return;
             }
         }
-        if(!svc.advancePage(anchor,scanScope)){
+        if(!svc.scrollContent(anchor,scanScope,true,!automatic)){
             if(automatic) sessionMode=ContinuousReading.ASSISTED;
-            Toast.makeText(this,"Défile manuellement pour afficher la suite.",Toast.LENGTH_SHORT).show();
+            scrollRefused();
             refreshAdvance();
             return;
         }
@@ -843,6 +892,7 @@ public class FishOverlayService extends Service {
         if (pendingScrollScan != null) mainHandler.removeCallbacks(pendingScrollScan);
         pendingScrollScan = null;
         if (rootContainer != null) rootContainer.setVisibility(View.VISIBLE);
+        refreshAdvance();
     }
 
     private void beginScreenScan() {
@@ -862,7 +912,6 @@ public class FishOverlayService extends Service {
             switchUiState(UI_STATE_SCAN_SELECT);
             if (rootContainer != null) rootContainer.setVisibility(View.GONE);
         }
-        Toast.makeText(this, "Analyse du texte à l’écran…", Toast.LENGTH_SHORT).show();
         mainHandler.postDelayed(() -> {
             if (destroyed || !scanSession.isCurrent(token)) return;
             if (svc.systemPanelVisible()) { suspendCaptureForPanel(); return; }
@@ -1008,7 +1057,8 @@ public class FishOverlayService extends Service {
         pendingScrollScan = () -> {
             pendingScrollScan = null;
             selectionScrollRequested = false;
-            beginScreenScan();
+            if(sameWindow(FishAccessibilityService.getInstance())) beginScreenScan();
+            else stopReadingAndResetToCircle();
         };
         mainHandler.postDelayed(pendingScrollScan, 700L);
     }
@@ -1032,8 +1082,11 @@ public class FishOverlayService extends Service {
         this.screenCanvasParams.gravity = Gravity.TOP | Gravity.START;
         this.screenCanvasView = new ScreenCanvasOverlayView(this);
         try {
+            // Android places the most recently added overlay on top.
+            if(advance!=null) advance.display(false,false,false,false);
             this.windowManager.addView(this.screenCanvasView, this.screenCanvasParams);
             this.screenCanvasAttached = true;
+            refreshAdvance();
             screenCanvasView.setAlpha(.3f);
             screenCanvasView.animate().alpha(1f).setDuration(170L).start();
         } catch (Throwable ignored) {
@@ -1058,7 +1111,7 @@ public class FishOverlayService extends Service {
     private void detachScreenCanvasOverlay() {
         if (this.screenCanvasAttached && this.screenCanvasView != null) {
             try {
-                this.windowManager.removeView(this.screenCanvasView);
+                this.windowManager.removeViewImmediate(this.screenCanvasView);
             } catch (Throwable ignored) {
             }
         }
@@ -1605,16 +1658,7 @@ public class FishOverlayService extends Service {
             if (event.getActionMasked() == MotionEvent.ACTION_MOVE && !swiped
                     && Math.abs(event.getRawY() - gestureStartY) > dp(36)) {
                 swiped = true;
-                FishAccessibilityService svc = FishAccessibilityService.getInstance();
-                detachScreenCanvasOverlay();
-                selectionScrollRequested = true;
-                if (svc != null && svc.scrollContent(event.getRawY() < gestureStartY)) {
-                    scheduleSelectionRefresh();
-                } else {
-                    selectionScrollRequested = false;
-                    collapseCommands();
-                    Toast.makeText(FishOverlayService.this, "Défilez dans le document puis utilisez Nouveau scan.", Toast.LENGTH_SHORT).show();
-                }
+                navigate(event.getRawY() < gestureStartY);
                 return true;
             }
             if (event.getActionMasked() != MotionEvent.ACTION_UP || swiped) return true;

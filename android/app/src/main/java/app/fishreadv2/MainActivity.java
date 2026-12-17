@@ -312,20 +312,27 @@ public class MainActivity extends Activity {
             });
             stack(options,modes,6);
             stack(options,hint,4);
+            android.widget.CheckBox arrows=new android.widget.CheckBox(this);
+            arrows.setText("Afficher les flèches de défilement");
+            arrows.setTextColor(Color.parseColor(palette.ink));
+            arrows.setChecked(prefs.getBoolean("show_arrows",true));
+            arrows.setOnCheckedChangeListener((v,checked)->prefs.edit().putBoolean("show_arrows",checked).apply());
+            stack(options,arrows,12);
+            stack(options,label("Après un scan, déplace les flèches où tu veux. En lecture, ↓ cherche la suite et ↑ permet de choisir un passage précédent. En pause, les deux flèches permettent de choisir une phrase.",14,palette.muted),4);
             TextView sizeLabel=label("",15,palette.ink);
             stack(options,sizeLabel,14);
             android.widget.SeekBar sizeBar=new android.widget.SeekBar(this);
-            sizeBar.setContentDescription("Taille du bouton pour avancer");
+            sizeBar.setContentDescription("Taille des flèches");
             sizeBar.setMax(28);
             sizeBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
                 public void onProgressChanged(android.widget.SeekBar v,int progress,boolean user){
-                    sizeLabel.setText("Bouton pour avancer · "+(28+progress)+" dp");
+                    sizeLabel.setText("Flèches · "+(28+progress)+" dp");
                     if(user) prefs.edit().putInt("advance_dp",28+progress).apply();
                 }
                 public void onStartTrackingTouch(android.widget.SeekBar v){}
                 public void onStopTrackingTouch(android.widget.SeekBar v){}
             });
-            sizeLabel.setText("Bouton pour avancer · 28 dp");
+            sizeLabel.setText("Flèches · 28 dp");
             sizeBar.setProgress(prefs.getInt("advance_dp",40)-28);
             stack(options,sizeBar,8);
             android.widget.CheckBox swipe=new android.widget.CheckBox(this);

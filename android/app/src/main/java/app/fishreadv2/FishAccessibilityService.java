@@ -122,10 +122,12 @@ public class FishAccessibilityService extends AccessibilityService {
         CharSequence pkgChar = event.getPackageName();
         String pkg = pkgChar != null ? pkgChar.toString() : "";
         int eventType = event.getEventType();
-        if (ReaderNavigation.systemPanel(pkg) || systemPanelVisible()) {
+        if (systemPanelVisible()) {
             if (screenListener != null) screenListener.onScreenChanged("com.android.systemui", false);
             return;
         }
+        // System notifications alone do not imply that the shade covers the document.
+        if (ReaderNavigation.systemPanel(pkg)) return;
         if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 && (!getPackageName().equals(pkg) || (MainActivity.visible || BookActivity.visible))) lastForegroundPackage = pkg;
         if (screenListener != null && (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -163,6 +165,7 @@ public class FishAccessibilityService extends AccessibilityService {
         try {
             AccessibilityNodeInfo source = event.getSource();
             if (source != null) {
+                if(source.isPassword()){ source.recycle(); return; }
                 CharSequence text = source.getText();
                 if (text != null && text.length() > 1) {
                     int selStart = source.getTextSelectionStart();
@@ -190,6 +193,7 @@ public class FishAccessibilityService extends AccessibilityService {
             return;
         }
         try {
+            if(node.isPassword()) return;
             CharSequence text = node.getText();
             if (text != null && text.length() > 1) {
                 int selStart = node.getTextSelectionStart();
@@ -329,73 +333,71 @@ public class FishAccessibilityService extends AccessibilityService {
         } finally { root.recycle(); }
     }
 
-    /** Best-effort scroll of the largest accessible content region, following a user swipe. */
-    public boolean scrollContent(boolean forward) {
-        AccessibilityNodeInfo root = findApplicationRoot();
-        if (root == null) return false;
-        List<AccessibilityNodeInfo> candidates = new ArrayList<>();
-        try {
-            collectScrollableNodes(root, candidates);
-            candidates.sort((a, b) -> {
-                Rect ra = new Rect(), rb = new Rect();
-                a.getBoundsInScreen(ra); b.getBoundsInScreen(rb);
-                return Long.compare((long) rb.width() * rb.height(), (long) ra.width() * ra.height());
-            });
-            for (AccessibilityNodeInfo node : candidates) {
-                if (node.performAction(forward ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-                        : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) return true;
-            }
-            return false;
-        } finally {
-            for (AccessibilityNodeInfo node : candidates) node.recycle();
-            root.recycle();
+    private boolean offers(AccessibilityNodeInfo n,AccessibilityNodeInfo.AccessibilityAction action){
+        return n.getActionList().contains(action);
+    }
+
+    private void collectScrollableNodes(AccessibilityNodeInfo node,List<AccessibilityNodeInfo> out,
+            AccessibilityNodeInfo.AccessibilityAction direction,AccessibilityNodeInfo.AccessibilityAction generic){
+        if(node.isPassword()) return;
+        if(node.isVisibleToUser() && !node.isEditable() &&
+                (node.isScrollable() || offers(node,direction) || offers(node,generic)))
+            out.add(AccessibilityNodeInfo.obtain(node));
+        for(int i=0;i<node.getChildCount();i++){
+            AccessibilityNodeInfo child=node.getChild(i);
+            if(child==null) continue;
+            try { collectScrollableNodes(child,out,direction,generic); }
+            finally { child.recycle(); }
         }
     }
 
-    private void collectScrollableNodes(AccessibilityNodeInfo node, List<AccessibilityNodeInfo> out) {
-        if (node.isVisibleToUser() && node.isScrollable()) out.add(AccessibilityNodeInfo.obtain(node));
-        for (int i = 0; i < node.getChildCount(); i++) {
-            AccessibilityNodeInfo child = node.getChild(i);
-            if (child != null) {
-                collectScrollableNodes(child, out);
-                child.recycle();
-            }
-        }
-    }
-
-    // Only act on a vertical viewport containing the selected content.
-    boolean advancePage(Rect anchor,String scope) {
+    boolean scrollContent(Rect anchor,String scope,boolean forward,boolean explicit) {
         if (scope.isEmpty() || systemPanelVisible() || !scope.equals(getDocumentScope())) return false;
         AccessibilityNodeInfo root=findApplicationRoot();
         if(root==null) return false;
         List<AccessibilityNodeInfo> candidates=new ArrayList<>();
         try {
-            collectScrollableNodes(root,candidates);
-            Rect r=new Rect();
+            if(root.isPassword() || !scope.startsWith(root.getPackageName()+"|"+root.getWindowId()+"|")) return false;
+            AccessibilityNodeInfo.AccessibilityAction direction=forward?
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN:
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP;
+            AccessibilityNodeInfo.AccessibilityAction generic=forward?
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD:
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD;
+            collectScrollableNodes(root,candidates,direction,generic);
+            android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
+            Rect r=new Rect(),window=new Rect();
+            root.getBoundsInScreen(window);
+            if(!window.intersect(0,0,dm.widthPixels,dm.heightPixels)) return false;
             AccessibilityNodeInfo best=null;
             long largest=0;
             for(AccessibilityNodeInfo node:candidates) {
                 node.getBoundsInScreen(r);
-                if(!r.contains(anchor.centerX(),anchor.centerY()) || node.isEditable() || node.isPassword()
-                        || r.height()<getResources().getDisplayMetrics().heightPixels/4) continue;
-                long area=(long)r.width()*r.height();
-                if(area>largest) { largest=area; best=node; }
+                if(!r.intersect(window)) continue;
+                long score=ScreenPolicy.scrollScore(r.width(),r.height(),window.width(),window.height(),
+                        anchor!=null && r.contains(anchor.centerX(),anchor.centerY()),
+                        r.contains(window.centerX(),window.centerY()),explicit);
+                if(score>largest) { largest=score; best=node; }
             }
-            if(best==null) return false;
-            int action=best.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)
-                    ? AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.getId()
-                    : AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
-            if(best.performAction(action)) return true;
+            if(systemPanelVisible() || !scope.equals(getDocumentScope())) return false;
+            if(best!=null){
+                if(offers(best,direction) && best.performAction(direction.getId())) return true;
+                if((offers(best,generic) || best.isScrollable()) && best.performAction(generic.getId())) return true;
+                best.getBoundsInScreen(r);
+                if(!r.intersect(window)) return false;
+            } else {
+                // Some PDF and web renderers expose only a single drawing surface.
+                if(!explicit || root.isEditable()) return false;
+                r.set(window);
+            }
             if(!getSharedPreferences("fish_reader_prefs",MODE_PRIVATE).getBoolean("swipe_fallback",false)
                     || systemPanelVisible() || !scope.equals(getDocumentScope())) return false;
-            best.getBoundsInScreen(r);
-            android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
             int margin=Math.round(48*dm.density);
             if(!r.intersect(margin,margin,dm.widthPixels-margin,dm.heightPixels-margin)
                     || r.height()<margin*3 || r.width()<margin*2) return false;
             android.graphics.Path path=new android.graphics.Path();
-            path.moveTo(r.centerX(),r.top+.82f*r.height());
-            path.lineTo(r.centerX(),r.top+.18f*r.height());
+            path.moveTo(r.centerX(),r.top+(forward?.82f:.18f)*r.height());
+            path.lineTo(r.centerX(),r.top+(forward?.18f:.82f)*r.height());
             android.accessibilityservice.GestureDescription gesture=new android.accessibilityservice.GestureDescription.Builder()
                     .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(path,0,450)).build();
             return dispatchGesture(gesture,null,null);
@@ -539,48 +541,32 @@ public class FishAccessibilityService extends AccessibilityService {
             return;
         }
         List<ScreenBlock> blocks = captureStructuredScreenBlocks();
-        boolean coarseBounds = false;
-        int height = getResources().getDisplayMetrics().heightPixels;
-        for (ScreenBlock block : blocks) {
-            if (block.bounds.height() > height / 3 && block.text.length() > 180) {
-                coarseBounds = true;
-            }
+        android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
+        List<ScreenBlock> precise=new ArrayList<>();
+        for(ScreenBlock block:blocks){
+            // A document-sized node may include many pages of invisible text.
+            if(block.bounds.height()<=dm.heightPixels/3) precise.add(block);
         }
-        if (!blocks.isEmpty() && !coarseBounds) {
-            List<ScreenBlock> nativeBlocks = reflow(blocks, getResources().getDisplayMetrics().density);
-            boolean needWords = false;
-            for (ScreenBlock b : nativeBlocks) if (b.sentences.size()>1) needWords = true;
-            if (!needWords || android.os.Build.VERSION.SDK_INT < 30) {
-                callback.onCaptured(nativeBlocks);
-                return;
-            }
-            // Keep the native transcript. Use OCR only for word positions within its bounds.
-            if (ocrScanner == null) ocrScanner = new ScreenOcrScanner(this);
-            ocrScanner.capture(new CaptureCallback() {
-                public void onCaptured(List<ScreenBlock> visual) {
-                    for (ScreenBlock b : nativeBlocks) {
-                        for (ScreenBlock v : visual) for (SentenceMap.Box word : v.words) {
-                            if (b.bounds.contains((word.left+word.right)/2,(word.top+word.bottom)/2))
-                                b.words.add(word);
-                        }
-                    }
-                    callback.onCaptured(nativeBlocks);
-                }
-                public void onFailure(String message) {
-                    if (systemPanelVisible()) callback.onFailure(message);
-                    else callback.onCaptured(nativeBlocks);
-                }
-            });
+        List<ScreenBlock> nativeBlocks=reflow(precise,dm.density);
+        if(android.os.Build.VERSION.SDK_INT<30 && !nativeBlocks.isEmpty()){
+            callback.onCaptured(nativeBlocks);
             return;
         }
+        // A PDF surface can expose just its toolbar. Check uncovered lines even
+        // when Android has already supplied some text for this window.
         if (ocrScanner == null) ocrScanner = new ScreenOcrScanner(this);
-        // No fallback to a previous document when OCR fails.
-        ocrScanner.capture(new CaptureCallback() {
-            public void onCaptured(List<ScreenBlock> visible) {
-                recoverNative(visible,blocks);
-                callback.onCaptured(visible);
+        ocrScanner.capture(nativeBlocks,new CaptureCallback(){
+            public void onCaptured(List<ScreenBlock> visual){
+                recoverNative(visual,blocks);
+                visual.addAll(nativeBlocks);
+                visual.sort(Comparator.comparingInt((ScreenBlock b)->b.bounds.top)
+                        .thenComparingInt(b->b.bounds.left));
+                callback.onCaptured(reflow(visual,dm.density));
             }
-            public void onFailure(String message) { callback.onFailure(message); }
+            public void onFailure(String message){
+                if(nativeBlocks.isEmpty() || systemPanelVisible()) callback.onFailure(message);
+                else callback.onCaptured(nativeBlocks);
+            }
         });
     }
 
@@ -601,10 +587,25 @@ public class FishAccessibilityService extends AccessibilityService {
         boolean shortControl = bounds.height() < getResources().getDisplayMetrics().heightPixels / 3;
         if (role.endsWith("ImageView") && text.isEmpty() && node.getChildCount() == 0
                 && Math.max(bounds.width(),bounds.height()) <= 56 * getResources().getDisplayMetrics().density) return true;
-        if (role.endsWith("Button") && text.length() < 80 && shortControl) return true;
+        if (role.endsWith("Button") && node.getChildCount()==0 && text.length() < 80 && shortControl) return true;
         String id = node.getViewIdResourceName() == null ? "" : node.getViewIdResourceName().toLowerCase(java.util.Locale.ROOT);
+        if(ScreenPolicy.toolbar(role,id,bounds.height(),getResources().getDisplayMetrics().heightPixels)) return true;
         boolean inputHint = node.getHintText() != null && node.getHintText().length() > 0;
         return node.isEditable() && shortControl && (inputHint || id.matches(".*(composer|message_input|chat_input|search|prompt).*"));
+    }
+
+    Rect visibleArea(){
+        android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
+        Rect area=new Rect(0,0,dm.widthPixels,dm.heightPixels);
+        AccessibilityNodeInfo root=findApplicationRoot();
+        if(root!=null){
+            try {
+                Rect bounds=new Rect();
+                root.getBoundsInScreen(bounds);
+                area.intersect(bounds);
+            } finally { root.recycle(); }
+        }
+        return area;
     }
 
     public List<Rect> getNonContentBounds() {
@@ -617,7 +618,7 @@ public class FishAccessibilityService extends AccessibilityService {
     }
 
     private void collectNonContentBounds(AccessibilityNodeInfo node, List<Rect> excluded) {
-        if (node.isVisibleToUser() && isUiControl(node)) {
+        if (node.isPassword() || node.isVisibleToUser() && isUiControl(node)) {
             Rect bounds = new Rect(); node.getBoundsInScreen(bounds); excluded.add(bounds); return;
         }
         for (int i = 0; i < node.getChildCount(); i++) {
@@ -631,7 +632,7 @@ public class FishAccessibilityService extends AccessibilityService {
             return;
         }
         try {
-            if (!node.isVisibleToUser() || node.isPassword()) {
+            if (node.isPassword()) {
                 return;
             }
             // Keep document editors such as Word; exclude only identifiable input controls.
@@ -653,7 +654,7 @@ public class FishAccessibilityService extends AccessibilityService {
             } else if (desc != null && desc.toString().trim().length() > 28) {
                 candidate = desc.toString().trim();
             }
-            if (candidate != null && validBounds) {
+            if (candidate != null && node.isVisibleToUser() && validBounds) {
                 String cleaned = cleanSocialHeaderPrefix(candidate);
                 if (!cleaned.isEmpty()) {
                     out.add(new RawNodeBlock(cleaned, bounds));
@@ -755,6 +756,7 @@ public class FishAccessibilityService extends AccessibilityService {
             return true;
         }
         String t = text.trim();
+        if (ScreenPolicy.promotion(t)) return true;
         if (FrenchPronunciation.standalone(t)) return false;
         if (t.length() < 6) {
             return true;
