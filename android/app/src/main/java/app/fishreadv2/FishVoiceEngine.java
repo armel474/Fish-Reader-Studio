@@ -189,6 +189,17 @@ public class FishVoiceEngine {
         }
     }
 
+    void readBook(Book book,int at){
+        stopOtherInstances();
+        syncSpeedFromPrefs();
+        sentences=book.lines.toArray(new String[0]);
+        sentenceParagraphIndices=new int[sentences.length];
+        for(int i=0;i<sentences.length;i++) sentenceParagraphIndices[i]=book.paragraphs.get(i);
+        currentIndex=Math.max(0,Math.min(at,sentences.length-1));
+        isPlaying=true;
+        restart(false);
+    }
+
     public void speakText(String rawText) {
         if (rawText == null || rawText.trim().isEmpty()) {
             return;

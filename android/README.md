@@ -1,8 +1,14 @@
-# Vespr Vox Android — 1.15.0-dev
+# Vespr Vox Android — 1.16.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Vespr Vox utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
 `codex/android-scan-sessions-ocr` ; les APK 1.2 de `public/` ne sont pas remplacés.
+
+## Bibliothèque et partage
+
+Ouvrir Mes lectures, puis choisir un PDF, un DOCX ou un TXT UTF-8. Le partage Android accepte aussi un fichier unique ou un lien HTTPS public. Le chargement d’un lien nécessite un appui explicite. Les articles nécessitant un compte, JavaScript ou une redirection vers un autre domaine nécessitent le partage du texte. L’import est limité à 100 Mo, 1 000 pages PDF et deux millions de caractères. Les PDF protégés ne sont pas pris en charge.
+
+L’application garde le texte extrait dans son stockage privé hors sauvegarde. Une croix permet de supprimer une lecture et sa position. La bibliothèque fonctionne sans le service d’accessibilité. La lecture en arrière-plan garde le processeur éveillé pendant la synthèse et propose des commandes multimédias. La reprise se fait au début de la phrase en cours.
 
 ## Utilisation
 

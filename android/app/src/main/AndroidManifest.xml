@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
 
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
@@ -27,6 +29,8 @@
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
@@ -37,6 +41,10 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".BookActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize" />
+        <service android:name=".BookService" android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <service
             android:name=".FishOverlayService"
             android:enabled="true"

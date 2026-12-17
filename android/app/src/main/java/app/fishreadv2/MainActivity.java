@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
         selectedSection = savedInstanceState == null ? 0 : savedInstanceState.getInt("section", 0);
         draftText = savedInstanceState == null ? null : savedInstanceState.getString("draft");
         buildUi();
-        handleIncomingShareOrProcessText(getIntent());
+        if(savedInstanceState==null)handleIncomingShareOrProcessText(getIntent());
     }
 
     @Override
@@ -173,6 +173,9 @@ public class MainActivity extends Activity {
                 stack(setup,label("Choisis un moteur une fois pour lire ensuite hors ligne.",16,palette.muted),8);
                 stack(setup,action("Choisir les voix",true,v->{selectedSection=1; buildUi();}),12);
             }
+            LinearLayout library=card(root,"Mes lectures");
+            stack(library,label("Ouvre un PDF, un fichier Word ou un texte. Pour un article, partage le lien depuis ton navigateur.",15,palette.muted),8);
+            stack(library,action("Ouvrir la bibliothèque",true,v->startActivity(new Intent(this,BookActivity.class))),12);
             boolean overlay = Settings.canDrawOverlays(this);
             boolean access = isAccessibilityServiceEnabled();
             LinearLayout first = card(root, "Lire à l’écran");
@@ -204,6 +207,8 @@ public class MainActivity extends Activity {
             readButton = action("Lire l’extrait", true, v -> {
                 if (voiceEngine.isPlaying()) voiceEngine.stopAndClear();
                 else if (quickTextEdit.getText().toString().trim().isEmpty()) quickTextEdit.setError("Ajoute du texte à lire.");
+                else if(WebArticle.link(quickTextEdit.getText().toString())!=null)
+                    startActivity(new Intent(this,BookActivity.class).putExtra("shared",quickTextEdit.getText().toString()));
                 else voiceEngine.speakText(quickTextEdit.getText().toString());
             });
             stack(test, readButton, 12);
@@ -527,7 +532,21 @@ public class MainActivity extends Activity {
         String action = intent.getAction();
         String incomingText = null;
         if (Intent.ACTION_SEND.equals(action)) {
-            incomingText = intent.getStringExtra(Intent.EXTRA_TEXT);
+            android.os.Parcelable stream=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            Uri uri=stream instanceof Uri?(Uri)stream:null;
+            if(uri==null && intent.getClipData()!=null && intent.getClipData().getItemCount()>0)
+                uri=intent.getClipData().getItemAt(0).getUri();
+            if(uri!=null && "content".equals(uri.getScheme())){
+                startActivity(new Intent(this,BookActivity.class).setData(uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                return;
+            }
+            CharSequence text=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            incomingText=text==null?(uri==null?null:uri.toString()):text.toString();
+            if(incomingText!=null && WebArticle.link(incomingText)!=null){
+                startActivity(new Intent(this,BookActivity.class).putExtra("shared",incomingText));
+                return;
+            }
         } else if (Intent.ACTION_PROCESS_TEXT.equals(action)) {
             CharSequence cs = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
             if (cs != null) {
