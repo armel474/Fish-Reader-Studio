@@ -65,4 +65,11 @@ public class BookTest {
         }catch(IOException ex){fail(ex.getMessage());}
         assertThrows(IOException.class,()->WebArticle.extract(Jsoup.parse("<main></main>")));
     }
+    @Test public void skipLanguagePickerAndWikiNotes() throws Exception {
+        String paragraph="La lecture peut être définie comme une activité qui vise à donner un sens à des signes graphiques et à des mots.";
+        String page="<main><ul><li>Afrikaans</li></ul><div class='mw-parser-output'>"
+                +"<div class='hatnote'><p>Homonymes</p></div><p>"+paragraph+"<sup class='reference'>[1]</sup></p>"
+                +"<h2>Notes et références</h2><ul><li>Source</li></ul></div></main>";
+        assertEquals(paragraph,WebArticle.extract(Jsoup.parse(page)).trim());
+    }
 }

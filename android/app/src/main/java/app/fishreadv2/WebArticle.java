@@ -76,14 +76,22 @@ final class WebArticle {
     }
 
     static String extract(Document doc) throws IOException {
-        doc.select("script,style,noscript,iframe,form,nav,footer,aside,button,svg,[hidden],[aria-hidden=true],.comments,.related,.advertisement,[role=navigation]").remove();
-        Element main=doc.selectFirst("article");
+        doc.select("script,style,noscript,iframe,form,nav,footer,aside,button,svg,[hidden],[aria-hidden=true],.comments,.related,.advertisement,[role=navigation],[role=menu],[role=listbox],[role=menubar],.toc,.table-of-contents").remove();
+        Element main=doc.selectFirst(".mw-parser-output");
+        boolean wiki=main!=null;
+        if(wiki){
+            main.select(".metadata,.hatnote,.reference,.references,.mw-editsection,.navbox,.infobox,.bandeau-portail,.noprint").remove();
+        }else{
+            main=doc.selectFirst("[itemprop=articleBody]");
+            if(main==null) main=doc.selectFirst("article");
+        }
         if(main==null) main=doc.selectFirst("main,[role=main]");
         if(main==null) main=doc.body();
         StringBuilder text=new StringBuilder();
         for(Element el:main.select("h2,h3,h4,p,li,blockquote,pre")){
             if(el.select("p,li,blockquote,pre").size()>(el.is("p,li,blockquote,pre")?1:0)) continue;
             String line=el.text().trim();
+            if(wiki && el.is("h2") && line.matches("(?iu)(notes( et références)?|références|voir aussi|bibliographie|liens externes|references|see also|external links)")) break;
             if(!line.isEmpty()) text.append(line).append("\n\n");
         }
         if(text.length()<100) throw new IOException("Article incomplet");
