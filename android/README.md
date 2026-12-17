@@ -1,4 +1,4 @@
-# FishReader Android — 1.12.0-dev
+# FishReader Android — 1.13.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -68,12 +68,9 @@ zones OCR. Les grands éditeurs de document ne sont pas exclus par leur seul
 caractère éditable. L'OCR nécessite Android 11+, et un écran protégé peut refuser
 la capture.
 
-La liste des voix affiche les voix françaises signalées comme locales et installées
-par le moteur Android. Les noms de région numérotés sont accompagnés des identifiants
-du moteur. À qualité déclarée égale, le français canadien passe en premier.
-Les anciens profils sont remplacés par la première voix disponible. Comparer les voix
-avec le même extrait en mode avion. Le bouton de gestion ouvre les paramètres Android.
-Siwis et Tom (Piper français medium int8) sont intégrés. La préférence Android existante reste prioritaire si disponible. Sinon Siwis est proposée. La première lecture décompresse les modèles en stockage privé. La reprise Piper repart du début du segment courant (320 caractères au maximum).
+Supertonic 3 est sélectionné au premier démarrage de cette version. Les quatre profils suivent l’ordre du comparatif (0, 5, 2, 7). Pocket TTS propose Estelle et Paul avec les poids français sans clonage. Toucher Voix, sélectionner un profil puis Écouter un exemple. La première lecture de chaque moteur extrait ses fichiers en stockage privé. L’APK et les modèles extraits occupent ensemble environ 700 Mo, hors bibliothèques natives, données antérieures et cache.
+
+Les dates ISO, heures, montants, nombres et pourcentages sont développés pour la synthèse uniquement. Les sigles sont préparés selon le moteur. Les formats ambigus restent à contrôler, notamment les nombres avec séparateurs anglophones. Une erreur OCR peut toujours modifier un chiffre. Utiliser Comparer le texte dans les commandes avant de signaler un problème de prononciation.
 
 La phrase suivante est préparée pendant la lecture. La reprise utilise le dernier
 segment indiqué par le moteur, ou le début de la phrase sans indication de position.
@@ -83,10 +80,11 @@ Une sélection partagée par Android est indépendante du défilement.
 ## Compilation et vérification
 
 Prérequis : JDK 17, Android SDK Platform 34 et Build Tools 34.0.0.
-Configurer `ANDROID_HOME` ou `android/local.properties`.
+Sur Linux x86_64, installer Rust stable avec rustup et le NDK Android. Définir `ANDROID_NDK_HOME`. Configurer `ANDROID_HOME` ou `android/local.properties`.
 
 ```sh
 sh android/tests/run.sh
+bash android/pocket/build.sh
 bash android/voices.sh
 cd android
 sh gradlew assembleDebug lintDebug --no-daemon
@@ -111,8 +109,7 @@ pas les essais sur Galaxy S25 Ultra / Android 16.
    réglages : aucun scan spontané. Ouvrir FishReader : aucun autoscan de lui-même.
 2. Scanner un texte dans Meta AI, choisir un bloc et lire. Tester une pause de 60 secondes au milieu de la phrase, reprendre puis toucher ⋯ pour vérifier les
    commandes compactes, position de la bulle conservée, menus voix/vitesse utilisables.
-3. Toucher hors du panneau, puis rouvrir. Tester Pause et Stop : pas de scan ni
-   de reprise audio au défilement. Le document conserve ses commandes.
+3. Toucher hors du panneau, puis rouvrir. Tester Pause puis Terminer la session. Seule la pause conserve la position.
 4. Reprendre la lecture et défiler dans le même document : actualisation après
    stabilisation, sans lecture du champ de saisie et avec réduction des répétitions.
 5. Changer d'application, ouvrir un autre PDF ou tourner le téléphone : vérifier
@@ -123,67 +120,9 @@ pas les essais sur Galaxy S25 Ultra / Android 16.
 
 ## Synthèse intégrée
 
-La commande de préparation utilise Bash, curl, sha256sum, tar, bzip2 et Python 3.
-Les binaires proviennent des [versions de sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.26)
-et des [modèles Piper convertis](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models).
-Les empreintes sont fixées dans voices.sh. Ce prototype personnel cible uniquement arm64-v8a.
-Avant redistribution, examiner les licences des voix
-[Siwis](https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR/siwis/medium)
-et [Tom](https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR/tom/medium),
-du moteur et des données eSpeak NG.
+La compilation récupère les sources de Kyutai épinglées dans pocket/build.sh et construit libfishpocket.so pour arm64-v8a. Le code Rust lit des fichiers locaux uniquement. Supertonic 3 utilise sherpa-onnx 2.0.4. Les empreintes des modèles sont dans voices.sh. Les notices et restrictions d’usage sont accessibles dans Voix → Licences et conditions. Version de test privée. Vérifier les obligations de redistribution avant toute publication.
 
-Tester chaque voix en mode avion, les changements de vitesse, les sauts rapides
-et l’arrêt pendant le chargement. Le test de synthèse Linux vérifie les modèles.
-Il ne mesure pas le temps de démarrage ni le fonctionnement audio du téléphone.
-
-## Lecture et sélection 1.7
-
-- Les voix intégrées utilisent des pauses minimales modulées par le débit et
-  réduites du silence déjà présent en fin d’extrait. Un changement de paragraphe
-  laisse au moins 440 ms à vitesse normale. Les virgules des courtes énumérations
-  restent gérées par le modèle. Les questions fermées reçoivent une légère
-  montée finale et les affirmations une retombée. Les voix Android conservent
-  leur propre interprétation de la ponctuation.
-- En sélection, la bulle et les numéros disparaissent. Toucher un passage
-  commence la lecture. Toucher le titre de la barre la déplace en bas ou en haut
-  pour dégager le texte. Les cadres utilisent des reflets translucides, sans flou.
-- Vérifier sur téléphone les listes serrées, la lecture à débit élevé, le thème
-  sombre et la sélection près de la barre. Les extraits comparatifs de la CI
-  utilisent les modèles Linux et le même traitement Java que le téléphone.
-
-## Lecture par phrase 1.8
-
-Les virgules, deux-points et points-virgules restent dans la phrase transmise à
-Piper. Les phrases de plus de 320 caractères sont coupées de préférence après
-une ponctuation intermédiaire. Les lignes proches et alignées qui paraissent
-continuer la même phrase sont regroupées avant la sélection. Les espacements et
-les listes restent des indices, une page complexe peut nécessiter une vérification.
-
-Tom conserve sa hauteur native et utilise une variation de durée réduite et un
-débit de base légèrement ralenti. Siwis garde ses inflexions de la 1.7.
-Comparer à vitesse égale avec le bouton de démonstration. Les quatre extraits
-de validation reproduisent la synthèse Linux des versions 1.7 et 1.8, sans
-simuler la latence de lecture du téléphone.
-
-## Édition personnelle 1.9
-
-- Miro complète Siwis et Tom. Modèle français de TigreGotico Lda,
-  [OpenVoiceOS](https://huggingface.co/OpenVoiceOS/pipertts_fr-FR_miro),
-  [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/).
-  Conversion Piper High INT8 distribuée via sherpa-onnx. Vérifier les droits
-  sur la conversion et les données avant toute diffusion à des tiers.
-  Débit de base de Miro augmenté de 16 % pour compenser sa lenteur.
-- L’APK de test cible les téléphones ARM64. La version précédente de Tom et
-  les réglages de Siwis restent disponibles. Les modèles sont extraits
-  au premier usage après la mise à jour.
-- Les flèches, pictogrammes décoratifs, glyphes privés et certains libellés
-  de liens sont filtrés avant la synthèse. Une flèche porteuse de sens peut
-  également disparaître. Les erreurs OCR transformées en lettres peuvent rester.
-- Le suivi optionnel attend la fin de la phrase en cours et 420 ms sans
-  mouvement avant la nouvelle capture. La reprise compare les derniers passages
-  dans l'ordre et recherche les chevauchements d'au moins cinq mots en cas de
-  phrase tronquée. Si les lignes changent ou si le défilement dépasse le texte
-  non lu, vérifier le passage et utiliser la sélection manuelle.
+Vérifier sur téléphone le basculement entre les moteurs à 1× et 1,25×, la première lecture après installation en mode avion, les montants et les sigles, la pause en cours de chargement et les gestes de défilement. Les tests de bureau ne mesurent ni la consommation ni la latence sur Android.
 
 ## Navigation 1.10.0
 

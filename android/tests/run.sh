@@ -54,3 +54,5 @@ java com.sun.tools.javac.Main -cp "$test_output" -d "$test_output" \
   "$project_root/app/src/main/java/app/fishreadv2/ReadingGrid.java" \
   "$project_root/tests/Release112Test.java"
 java -cp "$test_output" app.fishreadv2.Release112Test
+java com.sun.tools.javac.Main -cp "$test_output" -d "$test_output" "$project_root/tests/FrenchNumbersTest.java"
+java -cp "$test_output" app.fishreadv2.FrenchNumbersTest
