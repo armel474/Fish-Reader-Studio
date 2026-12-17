@@ -280,9 +280,8 @@ public class MainActivity extends Activity {
                     v -> slider.setProgress(BubbleSize.DEFAULT - BubbleSize.MIN)), 10);
             LinearLayout options = card(root, "Défilement");
             android.widget.RadioGroup modes = new android.widget.RadioGroup(this);
-            int mode = prefs.getInt(ContinuousReading.KEY, prefs.getBoolean("scan_after_scroll",false)
-                    ? ContinuousReading.MANUAL : ContinuousReading.SCREEN);
-            String[] labels = {"Écran visible", "Suivi manuel", "Lecture continue"};
+            int mode = FishOverlayService.preferredMode(prefs);
+            String[] labels = {"Écran visible", "Suivi manuel", "Lecture automatique", "Défilement assisté"};
             for(int i=0;i<labels.length;i++) {
                 android.widget.RadioButton button = new android.widget.RadioButton(this);
                 button.setId(View.generateViewId());
@@ -296,9 +295,10 @@ public class MainActivity extends Activity {
             String[] descriptions = {
                 "Lis uniquement le texte scanné à l’écran.",
                 "Fais défiler la page pour que Vespr Vox repère la suite.",
-                "Après ton choix de phrase, Vespr Vox cherche la suite et fait défiler le texte si nécessaire. Touche les ondes pour suspendre la lecture et le défilement."
+                "Après ton choix de phrase, Vespr Vox cherche la suite et fait défiler le texte si nécessaire. Touche les ondes pour suspendre la lecture et le défilement.",
+                "Touche la flèche du bas pour avancer. Maintiens-la pour activer ou couper le défilement automatique pendant cette lecture."
             };
-            TextView hint = label(descriptions[Math.max(0,Math.min(2,mode))],15,palette.muted);
+            TextView hint = label(descriptions[Math.max(0,Math.min(3,mode))],15,palette.muted);
             modes.setOnCheckedChangeListener((group,id) -> {
                 int selected=group.indexOfChild(group.findViewById(id));
                 if(selected<0) return;
@@ -307,6 +307,29 @@ public class MainActivity extends Activity {
             });
             stack(options,modes,6);
             stack(options,hint,4);
+            TextView sizeLabel=label("",15,palette.ink);
+            stack(options,sizeLabel,14);
+            android.widget.SeekBar sizeBar=new android.widget.SeekBar(this);
+            sizeBar.setContentDescription("Taille du bouton pour avancer");
+            sizeBar.setMax(28);
+            sizeBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(android.widget.SeekBar v,int progress,boolean user){
+                    sizeLabel.setText("Bouton pour avancer · "+(28+progress)+" dp");
+                    if(user) prefs.edit().putInt("advance_dp",28+progress).apply();
+                }
+                public void onStartTrackingTouch(android.widget.SeekBar v){}
+                public void onStopTrackingTouch(android.widget.SeekBar v){}
+            });
+            sizeLabel.setText("Bouton pour avancer · 28 dp");
+            sizeBar.setProgress(prefs.getInt("advance_dp",40)-28);
+            stack(options,sizeBar,8);
+            android.widget.CheckBox swipe=new android.widget.CheckBox(this);
+            swipe.setText("Autoriser le glissement de secours");
+            swipe.setTextColor(Color.parseColor(palette.ink));
+            swipe.setChecked(prefs.getBoolean("swipe_fallback",false));
+            swipe.setOnCheckedChangeListener((v,value)->prefs.edit().putBoolean("swipe_fallback",value).apply());
+            stack(options,swipe,12);
+            stack(options,label("Si Android refuse le défilement, Vespr Vox peut simuler un glissement dans la zone de lecture active. La distance dépend de l’application.",14,palette.muted),4);
             LinearLayout privacy = card(root, "Confidentialité");
             stack(privacy, label("Vespr Vox analyse l’écran sur cet appareil et utilise des voix de synthèse hors ligne. Aucun compte requis.", 15, palette.muted), 8);
             stack(privacy, action("Accès à l’écran", false, v -> openAccessibilitySettings()), 12);
@@ -362,7 +385,7 @@ public class MainActivity extends Activity {
         sample.setEnabled(installed);
         sample.setAlpha(installed?1f:0.45f);
         java.util.List<FishVoiceEngine.VoiceSpec> list = voiceEngine.voices();
-        for (boolean pocket:new boolean[]{false,true}) {
+        for (boolean pocket:new boolean[]{true,false}) {
             TextView heading=label(pocket?"Pocket TTS":"Supertonic 3",19,palette.ink);
             heading.setTypeface(Typeface.SERIF,Typeface.BOLD);
             stack(voiceList,heading,16);

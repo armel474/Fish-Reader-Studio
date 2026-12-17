@@ -1,4 +1,4 @@
-# Vespr Vox Android — 1.14.0-dev
+# Vespr Vox Android — 1.15.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Vespr Vox utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -27,21 +27,14 @@ Dans Réglages, Taille de la bulle ajuste le bouton au repos de 28 à 56 dp. La 
 
 ## Suivi du défilement
 
-Réglages → Défilement conserve le choix précédent par défaut.
+Le défilement assisté est proposé aux nouvelles installations. Les anciens réglages sont conservés.
 
-- Écran visible lit le scan sans défilement.
-- Suivi manuel analyse la page pendant la fin de la phrase. En cas de correspondance ambiguë, toucher la suite dans la sélection.
-- Lecture continue prépare la suite à la dernière phrase. Si un bloc
-  accessible contient la suite, le lecteur la lit directement. Sinon, il
-  demande un défilement vertical à Android et recherche au moins trois mots
-  communs non ambigus à la jonction. Le suivi reste lié à la fenêtre choisie.
+- Écran visible conserve la lecture chargée sans chercher de suite.
+- Suivi manuel ajoute la suite après un défilement de l’utilisateur.
+- Défilement assisté ajoute une flèche déplaçable. Un appui avance et un appui long change le mode automatique pour la session.
+- Lecture automatique cherche la suite lorsqu’il reste deux phrases, d’abord dans le texte accessible puis par défilement Android. Si une zone défilable sûre refuse l’action et si l’option est activée, un glissement simulé de 64 % est tenté.
 
-La lecture automatique s’arrête si la suite est incertaine, si la page se
-répète, après 100 transitions ou si la zone ne défile pas. Les repères de fin
-de réponse et d’article sont heuristiques. Tester sur Edge, ChatGPT et Claude
-une réponse longue, deux réponses consécutives et la pause en cours de
-transition. Vérifier aussi le changement de fenêtre et le volet système.
-Une phrase très courte peut finir avant la préparation du prochain écran.
+Le suivi conserve le son déjà préparé. Un rapprochement ambigu ou une page répétée suspend les avances. Une sélection est proposée après le dernier extrait si la capture est exploitable. Les mesures locales de durée de synthèse et de manque de données audio sont disponibles sous VesprAudio en mode debug, sans texte lu.
 
 Pause et Stop désarment le suivi. Un changement d'application ou de fenêtre ferme
 la session ; revenir n'entraîne pas de reprise automatique. Les fenêtres de menu

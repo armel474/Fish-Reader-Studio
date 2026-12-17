@@ -376,7 +376,7 @@ public class FishAccessibilityService extends AccessibilityService {
             long largest=0;
             for(AccessibilityNodeInfo node:candidates) {
                 node.getBoundsInScreen(r);
-                if(!r.contains(anchor.centerX(),anchor.centerY()) || node.isEditable()
+                if(!r.contains(anchor.centerX(),anchor.centerY()) || node.isEditable() || node.isPassword()
                         || r.height()<getResources().getDisplayMetrics().heightPixels/4) continue;
                 long area=(long)r.width()*r.height();
                 if(area>largest) { largest=area; best=node; }
@@ -385,7 +385,20 @@ public class FishAccessibilityService extends AccessibilityService {
             int action=best.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)
                     ? AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.getId()
                     : AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
-            return best.performAction(action);
+            if(best.performAction(action)) return true;
+            if(!getSharedPreferences("fish_reader_prefs",MODE_PRIVATE).getBoolean("swipe_fallback",false)
+                    || systemPanelVisible() || !scope.equals(getDocumentScope())) return false;
+            best.getBoundsInScreen(r);
+            android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
+            int margin=Math.round(48*dm.density);
+            if(!r.intersect(margin,margin,dm.widthPixels-margin,dm.heightPixels-margin)
+                    || r.height()<margin*3 || r.width()<margin*2) return false;
+            android.graphics.Path path=new android.graphics.Path();
+            path.moveTo(r.centerX(),r.top+.82f*r.height());
+            path.lineTo(r.centerX(),r.top+.18f*r.height());
+            android.accessibilityservice.GestureDescription gesture=new android.accessibilityservice.GestureDescription.Builder()
+                    .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(path,0,450)).build();
+            return dispatchGesture(gesture,null,null);
         } catch(RuntimeException stale) { return false; }
         finally {
             for(AccessibilityNodeInfo n:candidates) n.recycle();

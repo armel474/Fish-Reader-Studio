@@ -39,7 +39,7 @@ final class LocalNarrator {
     }
     private final java.util.ArrayDeque<Clip> clips = new java.util.ArrayDeque<>();
     private final Runnable tick = this::pump;
-    private long written, lastHead, lastProgress;
+    private long written, lastHead, lastProgress, emptySince;
     // Inference worker only. A single speculative first sentence for the next screen.
     private String warmKey;
     private GeneratedAudio warm;
@@ -121,7 +121,11 @@ final class LocalNarrator {
                 String key = voice+"/"+speed+"/"+paragraph+"/"+lastSentence+"/"+text;
                 GeneratedAudio audio = key.equals(warmKey) ? warm : null;
                 if (audio == null) {
+                    long started=android.os.SystemClock.elapsedRealtime();
                     GeneratedAudio raw = synthesize(voice,text,token);
+                    if(BuildConfig.DEBUG) android.util.Log.d("VesprAudio","synthesisMs="
+                            +(android.os.SystemClock.elapsedRealtime()-started)+" audioMs="
+                            +1000L*raw.getSamples().length/raw.getSampleRate());
                     if (generation != token || (speculative && revision != warmRevision)) return;
                     if (raw.getSamples().length == 0) throw new IllegalStateException();
                     int hz = raw.getSampleRate();
@@ -164,7 +168,11 @@ final class LocalNarrator {
                 track.play();
             }
             if (audio.getSamples().length==0 || track.getSampleRate()!=hz) throw new IllegalStateException();
-            if (clips.isEmpty()) lastProgress=android.os.SystemClock.uptimeMillis();
+            if (clips.isEmpty()) {
+                lastProgress=android.os.SystemClock.uptimeMillis();
+                if (BuildConfig.DEBUG && emptySince!=0) android.util.Log.d("VesprAudio","bufferGapMs="+(lastProgress-emptySince));
+                emptySince=0;
+            }
             clips.add(new Clip(audio.getSamples(),start,done,error));
             pump();
         } catch (RuntimeException failure) { error.run(); }
@@ -189,7 +197,7 @@ final class LocalNarrator {
                 active.done.run();
                 if (generation!=token || paused) return;
             }
-            if (clips.isEmpty()) return;
+            if (clips.isEmpty()) { emptySince=now; return; }
             for (Clip part:clips) {
                 if (part.end!=0) continue;
                 int count=track.write(part.pcm,part.sent,part.pcm.length-part.sent,AudioTrack.WRITE_NON_BLOCKING);
@@ -229,6 +237,7 @@ final class LocalNarrator {
     }
 
     void cancel() {
+        emptySince=0;
         generation++;
         if (pocketOwner==this) Pocket.cancel();
         MAIN.removeCallbacks(tick);

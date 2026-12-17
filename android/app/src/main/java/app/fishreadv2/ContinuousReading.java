@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 /** One explicitly started run. No automatic retry on an ambiguous or stationary page. */
 final class ContinuousReading {
     static final String KEY="reading_mode";
-    static final int SCREEN=0, MANUAL=1, AUTO=2;
+    static final int SCREEN=0, MANUAL=1, AUTO=2, ASSISTED=3;
     private static final Pattern WORD=Pattern.compile("[\\p{L}\\p{M}\\p{N}]+");
     private static final Pattern END=Pattern.compile(
             "(?iu)^(?:(?:[0-9., ]+ )?(?:commentaires?|comments)|tous les commentaires|les plus pertinents|"
@@ -29,6 +29,27 @@ final class ContinuousReading {
         Cut(int sentence,int offset) { this.sentence=sentence; this.offset=offset; }
     }
 
+    private static final Pattern MARKS=Pattern.compile("\\p{M}+");
+    private static String fold(String word){
+        return MARKS.matcher(java.text.Normalizer.normalize(word,java.text.Normalizer.Form.NFD))
+                .replaceAll("").toLowerCase(Locale.ROOT);
+    }
+
+    // A single substituted letter is acceptable only in a long, unique overlap.
+    private static boolean overlaps(List<String> old,List<String> page,int pos,int n) {
+        int differences=0;
+        for(int j=0;j<n;j++){
+            String a=old.get(old.size()-n+j), b=page.get(pos+j);
+            if(a.equals(b)) continue;
+            if(n<7 || a.length()<4 || a.length()!=b.length() || j==n-1) return false;
+            for(int k=0;k<a.length();k++){
+                if(a.charAt(k)==b.charAt(k)) continue;
+                if(!Character.isLetter(a.charAt(k)) || !Character.isLetter(b.charAt(k)) || ++differences>1) return false;
+            }
+        }
+        return true;
+    }
+
     // Match a suffix even when a screenshot cuts a sentence or line in half.
     // Require a unique anchor. Offsets refer to the original, not normalized, text.
     static Cut continuation(List<String> old,List<String> page) {
@@ -36,20 +57,20 @@ final class ContinuousReading {
         List<Cut> positions=new ArrayList<>();
         for(int i=Math.max(0,old.size()-12);i<old.size();i++) {
             Matcher m=WORD.matcher(old.get(i));
-            while(m.find()) tail.add(m.group().toLowerCase(Locale.ROOT));
+            while(m.find()) tail.add(fold(m.group()));
         }
         for(int i=0;i<page.size();i++) {
             Matcher m=WORD.matcher(page.get(i));
             while(m.find()) {
                 positions.add(new Cut(i,m.start()));
-                words.add(m.group().toLowerCase(Locale.ROOT));
+                words.add(fold(m.group()));
             }
         }
         for(int n=Math.min(80,Math.min(tail.size(),words.size()));n>=3;n--) {
             int match=-1;
             for(int i=0;i+n<=words.size();i++) {
                 if(!words.get(i).equals(tail.get(tail.size()-n))) continue;
-                if(!words.subList(i,i+n).equals(tail.subList(tail.size()-n,tail.size()))) continue;
+                if(!overlaps(tail,words,i,n)) continue;
                 if(match!=-1) return null;
                 match=i+n;
             }

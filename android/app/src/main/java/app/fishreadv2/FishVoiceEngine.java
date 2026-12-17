@@ -37,7 +37,7 @@ public class FishVoiceEngine {
 
     private VoiceSpec syncLockedVoiceFromPrefs() {
         String id = prefs.getString(KEY_VOICE_ID, "");
-        selectedVoice = available.get(0);
+        selectedVoice = available.get(VoicePacks.ready(context,true)?4:0);
         for (VoiceSpec spec : available) if (spec.id.equals(id)) selectedVoice = spec;
         if (!VoicePacks.ready(context,selectedVoice.pocket())) {
             selectedVoice=available.get(0);
@@ -332,7 +332,32 @@ public class FishVoiceEngine {
             failPlayback("Ouvre Vespr Vox → Voix pour télécharger une voix.");
             return;
         }
-        for (int i=0;i<=3;i++) enqueue(currentIndex+i);
+        submitted=currentIndex;
+        fillQueue();
+    }
+
+    private int submitted;
+    private void fillQueue(){
+        while(isPlaying && submitted<sentences.length && submitted<=currentIndex+3) enqueue(submitted++);
+    }
+
+    // Append only the confirmed unseen suffix. Never cancel a track because the screen moved.
+    void appendBlocks(List<FishAccessibilityService.ScreenBlock> tail) {
+        if (!isPlaying || sentences.length==0 || tail.isEmpty()) return;
+        int count=0;
+        for(FishAccessibilityService.ScreenBlock b:tail) count+=b.sentences.size();
+        int index=sentences.length, paragraph=sentenceParagraphIndices[index-1];
+        sentences=java.util.Arrays.copyOf(sentences,index+count);
+        sentenceParagraphIndices=java.util.Arrays.copyOf(sentenceParagraphIndices,index+count);
+        for(FishAccessibilityService.ScreenBlock b:tail){
+            paragraph++;
+            for(String sentence:b.sentences){
+                sentences[index]=sentence;
+                sentenceParagraphIndices[index++]=paragraph;
+            }
+        }
+        fillQueue();
+        notifyState();
     }
 
     void prepareNext(List<FishAccessibilityService.ScreenBlock> blocks) {
@@ -359,7 +384,7 @@ public class FishVoiceEngine {
         if (++currentIndex == sentences.length) { stopAndClear(); return; }
         isLoading=true;
         notifyState();
-        enqueue(currentIndex + 3);
+        fillQueue();
     }
 
     private void enqueue(int index) {
