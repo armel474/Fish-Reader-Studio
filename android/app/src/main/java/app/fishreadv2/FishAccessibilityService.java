@@ -127,7 +127,7 @@ public class FishAccessibilityService extends AccessibilityService {
             return;
         }
         if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                && (!getPackageName().equals(pkg) || MainActivity.visible)) lastForegroundPackage = pkg;
+                && (!getPackageName().equals(pkg) || (MainActivity.visible || BookActivity.visible))) lastForegroundPackage = pkg;
         if (screenListener != null && (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 || eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED)) {
             screenListener.onScreenChanged(pkg, eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED);
@@ -287,7 +287,7 @@ public class FishAccessibilityService extends AccessibilityService {
                 if (root == null) continue;
                 boolean own = getPackageName().contentEquals(root.getPackageName() == null ? "" : root.getPackageName());
                 // Our popup menus may take focus; they are not a navigation to MainActivity.
-                if (own && !MainActivity.visible) { root.recycle(); continue; }
+                if (own && !(MainActivity.visible || BookActivity.visible)) { root.recycle(); continue; }
                 if (window.isActive() || window.isFocused()) {
                     if (fallback != null) fallback.recycle();
                     return root;
@@ -298,7 +298,7 @@ public class FishAccessibilityService extends AccessibilityService {
         }
         if (fallback != null) return fallback;
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root != null && !MainActivity.visible
+        if (root != null && !(MainActivity.visible || BookActivity.visible)
                 && getPackageName().contentEquals(root.getPackageName() == null ? "" : root.getPackageName())) {
             root.recycle(); return null;
         }

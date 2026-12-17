@@ -22,6 +22,7 @@ public final class BookService extends Service implements FishVoiceEngine.Playba
     private FishVoiceEngine engine;
     private PowerManager.WakeLock wake;
     private boolean foreground;
+    private long renewed;
     Book current;
     Runnable refresh;
     private SharedPreferences positions;
@@ -124,8 +125,13 @@ public final class BookService extends Service implements FishVoiceEngine.Playba
             releasePlayback();
         }else{
             positions.edit().putInt(current.file.getName(),index).apply();
-            if(playing)wake.acquire(10*60*1000L);
-            else {
+            if(playing){
+                long now=SystemClock.elapsedRealtime();
+                if(!wake.isHeld() || now-renewed>4*60*1000L){
+                    wake.acquire(10*60*1000L);
+                    renewed=now;
+                }
+            }else{
                 if(wake.isHeld())wake.release();
                 manager.abandonAudioFocusRequest(focus);
             }

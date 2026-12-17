@@ -69,6 +69,12 @@ public class FishOverlayService extends Service {
     private TextView statusHeaderTextView;
     private ImageView playPauseConfigBtn;
     private static FishOverlayService running;
+    static void enterReader(){
+        FishOverlayService active=running;
+        if(active!=null && !active.destroyed && (active.readingSession.hasDocument() || active.scanSession.isPending()))
+            active.stopReadingAndResetToCircle();
+    }
+
     static void refreshEngineIfIdle() {
         if (running != null && !running.voiceEngine.isPlaying()) {
             running.voiceEngine.shutdown();
@@ -703,6 +709,7 @@ public class FishOverlayService extends Service {
     }
 
     private void advancePage(boolean automatic){
+        if(MainActivity.visible || BookActivity.visible)return;
         if(follow.pending() || terminalPage || movedPage || currentBlocks.isEmpty() || pageText.isEmpty()
                 || !voiceEngine.isPlaying() || currentUiState!=UI_STATE_VERTICAL_PILL) return;
         FishAccessibilityService svc=FishAccessibilityService.getInstance();
@@ -764,7 +771,11 @@ public class FishOverlayService extends Service {
         List<String> flat=flatten(blocks);
         String id=signature(flat);
         ContinuousReading.Cut cut=ContinuousReading.continuation(pageText,flat);
-        if(cut==null || !follow.unseen(id)){
+        if(!follow.unseen(id)){
+            failedPage(token,null);
+            return;
+        }
+        if(cut==null){
             failedPage(token,blocks);
             return;
         }
@@ -807,6 +818,8 @@ public class FishOverlayService extends Service {
         sentenceKeys.clear();
         terminalPage=true;
         cancelTurn();
+        if(!drained && blocks==null && voiceEngine.isPlaying())
+            Toast.makeText(this,"Suite non confirmée. La lecture du texte chargé continue.",Toast.LENGTH_SHORT).show();
         if(drained){
             updateUiFromEngine(false,false,0,0,"","",1,-1);
             selectUncertain();

@@ -58,7 +58,7 @@ la segmentation a changé ; il ne doit pas supprimer un passage incertain.
 Accueil, Voix et Réglages sont accessibles séparément. Les thèmes Papier, Sépia
 et Nuit reprennent les jetons du design original et s'appliquent à l'application
 et aux commandes flottantes. Aucun compte ni service de synchronisation n'est
-ajouté. La permission INTERNET permet de télécharger les voix sur demande. Aucun texte ni capture n’est transmis au téléchargeur.
+ajouté. La connexion sert à télécharger les voix et, après confirmation, à charger les liens partagés. L’analyse de l’écran et la synthèse se font localement.
 
 L'extraction combine accessibilité et OCR ML Kit latin embarqué. Les champs de
 message et les petits contrôles identifiables sont exclus des candidats et des
@@ -129,7 +129,7 @@ pas les essais sur Galaxy S25 Ultra / Android 16.
 
 ## Synthèse intégrée
 
-La compilation récupère les sources de Kyutai épinglées dans pocket/build.sh et construit libfishpocket.so pour arm64-v8a. Le code Rust lit des fichiers locaux uniquement. Supertonic 3 utilise sherpa-onnx 2.0.4. Les empreintes des modèles sont dans voices.sh. Les notices et restrictions d’usage sont accessibles dans Voix → Licences et conditions. Version de test privée. Vérifier les obligations de redistribution avant toute publication.
+La compilation récupère les sources de Kyutai épinglées dans pocket/build.sh et construit libfishpocket.so pour arm64-v8a. Le code Rust lit des fichiers locaux uniquement. Supertonic 3 utilise sherpa-onnx 2.0.4. Les empreintes des modèles sont dans VoiceFiles.java. Les notices et restrictions d’usage sont accessibles dans Voix → Licences et conditions. Version de test privée. Vérifier les obligations de redistribution avant toute publication.
 
 Vérifier sur téléphone le basculement entre les moteurs à 1× et 1,25×, la première lecture après installation en mode avion, les montants et les sigles, la pause en cours de chargement et les gestes de défilement. Les tests de bureau ne mesurent ni la consommation ni la latence sur Android.
 

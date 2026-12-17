@@ -4,7 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
-import android.util.DisplayMetrics;
+import android.animation.ValueAnimator;
 import android.view.*;
 import android.widget.ImageView;
 
@@ -17,12 +17,17 @@ final class AdvanceButton extends android.widget.FrameLayout {
     private int downX, downY;
     private float x,y;
     private boolean dragging, held;
+    private final ValueAnimator busyPulse=ValueAnimator.ofFloat(1f,.5f);
     private final Runnable hold=()->{ held=true; performLongClick(); };
 
     AdvanceButton(Context context, Runnable next, Runnable toggle) {
         super(context);
         wm=context.getSystemService(WindowManager.class);
         prefs=context.getSharedPreferences("fish_reader_prefs",Context.MODE_PRIVATE);
+        busyPulse.setDuration(360);
+        busyPulse.setRepeatCount(ValueAnimator.INFINITE);
+        busyPulse.setRepeatMode(ValueAnimator.REVERSE);
+        busyPulse.addUpdateListener(a->setAlpha((float)a.getAnimatedValue()));
         slop=ViewConfiguration.get(context).getScaledTouchSlop();
         params=new WindowManager.LayoutParams(dp(48),dp(48),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -43,6 +48,7 @@ final class AdvanceButton extends android.widget.FrameLayout {
 
     void display(boolean show,boolean auto,boolean busy){
         if(!show){
+            busyPulse.cancel();
             removeCallbacks(hold);
             if(getParent()!=null) wm.removeViewImmediate(this);
             return;
@@ -58,7 +64,12 @@ final class AdvanceButton extends android.widget.FrameLayout {
         setContentDescription(auto?"Avancer, appui long pour désactiver le défilement automatique":
                 "Avancer, appui long pour activer le défilement automatique");
         setEnabled(!busy);
-        setAlpha(busy?.55f:1f);
+        if(busy && ValueAnimator.areAnimatorsEnabled()){
+            if(!busyPulse.isStarted())busyPulse.start();
+        } else {
+            busyPulse.cancel();
+            setAlpha(busy?.55f:1f);
+        }
         if(busy) removeCallbacks(hold);
         if(getParent()==null){
             params.x=Math.round(prefs.getFloat("advance_x",.5f)*maxX());

@@ -16,6 +16,16 @@ import java.util.concurrent.*;
 
 /** Local library and sentence reader. Importing never interrupts an existing session. */
 public final class BookActivity extends Activity {
+    static boolean visible;
+    @Override protected void onStart(){
+        super.onStart();
+        visible=true;
+        FishOverlayService.enterReader();
+    }
+    @Override protected void onStop(){
+        visible=false;
+        super.onStop();
+    }
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final Runnable redraw=this::refresh;
     private ReaderTheme palette;
@@ -29,6 +39,7 @@ public final class BookActivity extends Activity {
     private TextView progress,voice,speed;
     private ImageView play;
     private boolean bound;
+    private int requestedIndex=-1;
     private final ServiceConnection connection=new ServiceConnection(){
         @Override public void onServiceConnected(ComponentName name,IBinder binder){
             service=((BookService.LocalBinder)binder).service();
@@ -112,6 +123,7 @@ public final class BookActivity extends Activity {
         generation++;
         if(pending!=null)pending.cancel(true);
         book=null;
+        requestedIndex=-1;
         index=-1;
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(13),dp(12),dp(13),dp(14));
@@ -146,6 +158,9 @@ public final class BookActivity extends Activity {
             startActivityForResult(pick,42);
         });
         root.addView(label("PDF, Word (.docx) et texte UTF-8. Pour un article, utilise Partager depuis ton navigateur.",15));
+        if(!VoicePacks.ready(this,true) && !VoicePacks.ready(this,false)){
+            root.addView(label("Télécharge une voix dans l’onglet Voix avant ta première écoute.",14));
+        }
         root.addView(label("Les textes importés et la phrase de reprise restent sur cet appareil.",14));
         int token=generation;
         pending=io.submit(()->{
@@ -281,9 +296,19 @@ public final class BookActivity extends Activity {
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                 !=android.content.pm.PackageManager.PERMISSION_GRANTED && !getPreferences(MODE_PRIVATE).getBoolean("asked",false)){
             getPreferences(MODE_PRIVATE).edit().putBoolean("asked",true).apply();
+            requestedIndex=at;
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},7);
+            return;
         }
         service.start(book,at);
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] names,int[] grants){
+        super.onRequestPermissionsResult(code,names,grants);
+        if(code==7 && requestedIndex>=0 && book!=null && service!=null){
+            int at=requestedIndex;
+            requestedIndex=-1;
+            service.start(book,at);
+        }
     }
     private void move(int delta){
         if(service==null)return;
@@ -292,6 +317,10 @@ public final class BookActivity extends Activity {
     }
     private void chooseVoice(){
         if(service==null)return;
+        if(!VoicePacks.ready(this,true) && !VoicePacks.ready(this,false)){
+            Toast.makeText(this,"Télécharge une voix dans l’onglet Voix.",Toast.LENGTH_LONG).show();
+            return;
+        }
         PopupMenu menu=new PopupMenu(this,voice);
         for(FishVoiceEngine.VoiceSpec v:service.voices()){
             if(VoicePacks.ready(this,v.pocket()))menu.getMenu().add(v.label).setOnMenuItemClickListener(item->{

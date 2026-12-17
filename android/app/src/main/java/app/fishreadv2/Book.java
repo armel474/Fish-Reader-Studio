@@ -25,6 +25,7 @@ final class Book {
         if(content.length()>MAX_CHARS) throw new IOException("Document trop long");
         int para=0;
         for(String p:SpeechText.paragraphs(content)){
+            if(Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
             for(String s:SpeechText.split(p)){
                 String clean=SpokenText.clean(s);
                 if(!clean.isEmpty()){
