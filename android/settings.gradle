@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "FishReader"
+rootProject.name = "Vespr Vox"
 include(":app")

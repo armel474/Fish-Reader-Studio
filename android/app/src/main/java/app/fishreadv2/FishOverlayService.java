@@ -31,6 +31,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.graphics.drawable.Drawable;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -62,10 +64,10 @@ public class FishOverlayService extends Service {
     private View playbackButton;
     private View configPanelView;
 
-    private GradientDrawable verticalCircleHaloDrawable;
-    private TextView verticalCircleSymbolView;
+    private ImageView waveView;
+    private boolean speaking;
     private TextView statusHeaderTextView;
-    private TextView playPauseConfigBtn;
+    private ImageView playPauseConfigBtn;
     private static FishOverlayService running;
     static void refreshEngineIfIdle() {
         if (running != null && !running.voiceEngine.isPlaying()) {
@@ -206,7 +208,7 @@ public class FishOverlayService extends Service {
                 if (nm != null) {
                     Class<?> channelClass = Class.forName("android.app.NotificationChannel");
                     Object channel = channelClass.getConstructor(String.class, CharSequence.class, int.class)
-                            .newInstance(CHANNEL_ID, "Fish Reader — Bulle & Lecture d’écran", 2);
+                            .newInstance(CHANNEL_ID, "Vespr Vox — Bulle & Lecture d’écran", 2);
                     channelClass.getMethod("setDescription", String.class)
                             .invoke(channel, "Maintient la bulle discrète et la surbrillance directe actives");
                     nm.getClass().getMethod("createNotificationChannel", channelClass).invoke(nm, channel);
@@ -220,9 +222,9 @@ public class FishOverlayService extends Service {
             openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             int piFlags = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
             PendingIntent pi = PendingIntent.getActivity(this, 0, openApp, piFlags);
-            builder.setContentTitle("Fish Reader actif")
-                    .setContentText("Touchez le petit rond pour scanner l’écran et choisir une phrase")
-                    .setSmallIcon(R.drawable.ic_launcher)
+            builder.setContentTitle("Vespr Vox actif")
+                    .setContentText("Touchez la bulle pour scanner l’écran et choisir une phrase")
+                    .setSmallIcon(R.drawable.ic_vespr)
                     .setContentIntent(pi)
                     .setOngoing(true);
             startForeground(NOTIFICATION_ID, builder.build());
@@ -279,7 +281,6 @@ public class FishOverlayService extends Service {
         switchUiState(UI_STATE_IDLE_CIRCLE);
         try {
             this.windowManager.addView(this.rootContainer, this.floatingParams);
-            startHaloPulseAnimation();
         } catch (Throwable ignored) {
         }
     }
@@ -296,7 +297,7 @@ public class FishOverlayService extends Service {
     private View buildIdleCircleView() {
         int diameter = getSharedPreferences("fish_reader_prefs", MODE_PRIVATE)
                 .getInt(BubbleSize.KEY, BubbleSize.DEFAULT);
-        FrameLayout circle = new BubbleIcon(this, currentTheme(), diameter);
+        FrameLayout circle = new BubbleIcon(this, diameter);
         int size = dp(BubbleSize.touch(diameter));
         circle.setLayoutParams(new FrameLayout.LayoutParams(size, size));
         circle.setContentDescription("Scanner le texte à l’écran");
@@ -313,78 +314,36 @@ public class FishOverlayService extends Service {
         LinearLayout pill = new LinearLayout(this);
         pill.setOrientation(LinearLayout.VERTICAL);
         pill.setGravity(Gravity.CENTER_HORIZONTAL);
-        pill.setPadding(dp(5), dp(6), dp(5), dp(6));
+        GradientDrawable shell = new GradientDrawable();
+        shell.setCornerRadius(dp(24));
+        shell.setColor(getColor(R.color.vespr_teal));
+        pill.setBackground(shell);
+        pill.setElevation(dp(6));
 
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setShape(GradientDrawable.RECTANGLE);
-        pillBg.setCornerRadius(dp(24));
-        pillBg.setColor(Color.parseColor("#1F5F63"));
-        pillBg.setStroke(dp(1), Color.parseColor("#FFFCF5"));
-        pill.setBackground(pillBg);
-        if (Build.VERSION.SDK_INT >= 21) {
-            pill.setElevation(dp(8));
-        }
-
-        FrameLayout topCircle = new FrameLayout(this);
-        int circleSize = dp(36);
-        topCircle.setLayoutParams(new LinearLayout.LayoutParams(circleSize, circleSize));
-        this.verticalCircleHaloDrawable = new GradientDrawable();
-        this.verticalCircleHaloDrawable.setShape(GradientDrawable.OVAL);
-        this.verticalCircleHaloDrawable.setColor(Color.parseColor("#2E1F5F63"));
-        this.verticalCircleHaloDrawable.setStroke(dp(2), Color.parseColor("#FFFCF5"));
-        topCircle.setBackground(this.verticalCircleHaloDrawable);
-
-        this.verticalCircleSymbolView = new TextView(this);
-        this.verticalCircleSymbolView.setText("ıǀı");
-        this.verticalCircleSymbolView.setTextColor(Color.parseColor("#FFFCF5"));
-        this.verticalCircleSymbolView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.0f);
-        this.verticalCircleSymbolView.setTypeface(Typeface.DEFAULT_BOLD);
-        this.verticalCircleSymbolView.setGravity(Gravity.CENTER);
-        topCircle.addView(this.verticalCircleSymbolView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-        ));
-
-        // Include the padding in the hit target without enlarging the visible symbol.
-        playbackButton = topCircle;
-        topCircle.setContentDescription("Ouvrir les commandes");
-        topCircle.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB) -> {
-            Rect area = new Rect();
-            topCircle.getHitRect(area);
-            area.inset(-dp(5),-dp(5));
-            pill.setTouchDelegate(new android.view.TouchDelegate(area,topCircle));
-        });
-        attachDragAndClickListener(topCircle, () -> {
+        // Separate touch targets keep the divider and the controls from overlapping.
+        waveView = pillButton(R.drawable.ic_waves, "Mettre en pause", () -> {
             if (voiceEngine.getTotalSentences() > 0 || continuous.waitingForPage() || pausedBetweenPages) togglePlayback();
             else onIdleCircleTapped();
         });
-
+        playbackButton = waveView;
+        pill.addView(waveView);
         View divider = new View(this);
-        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(dp(22), dp(1));
-        divLp.topMargin = dp(5);
-        divLp.bottomMargin = dp(3);
-        divider.setLayoutParams(divLp);
-        divider.setBackgroundColor(Color.parseColor("#38FFFFFF"));
-
-        TextView dotsBtn = new TextView(this);
-        dotsBtn.setText("⋯");
-        dotsBtn.setContentDescription("Ouvrir les commandes de lecture");
-        dotsBtn.setTextColor(Color.parseColor("#F5F2EB"));
-        dotsBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19.0f);
-        dotsBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        dotsBtn.setGravity(Gravity.CENTER);
-        dotsBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(30)));
-        attachDragAndClickListener(dotsBtn, new Runnable() {
-            @Override
-            public void run() {
-                FishOverlayService.this.switchUiState(UI_STATE_CONFIG_PANEL);
-            }
-        });
-
-        pill.addView(topCircle);
-        pill.addView(divider);
-        pill.addView(dotsBtn);
+        divider.setBackgroundColor(getColor(R.color.ic_launcher_background));
+        pill.addView(divider, new LinearLayout.LayoutParams(dp(26), Math.max(1, dp(1))));
+        pill.addView(pillButton(R.drawable.ic_chevron_up, "Ouvrir les commandes de lecture",
+                () -> switchUiState(UI_STATE_CONFIG_PANEL)));
         return pill;
+    }
+
+    private ImageView pillButton(int image, String label, Runnable tap) {
+        ImageView button = new ImageView(this);
+        button.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        button.setScaleType(ImageView.ScaleType.CENTER);
+        button.setImageResource(image);
+        button.setColorFilter(getColor(R.color.ic_launcher_background));
+        button.setContentDescription(label);
+        attachDragAndClickListener(button, tap);
+        return button;
     }
 
     private ReaderTheme currentTheme() {
@@ -416,29 +375,28 @@ public class FishOverlayService extends Service {
         statusHeaderTextView.setGravity(Gravity.CENTER_VERTICAL);
         attachDragAndClickListener(statusHeaderTextView, null);
         header.addView(statusHeaderTextView);
-        TextView close = compactButton("×", "Réduire les commandes", this::collapseCommands);
-        close.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        ImageView close = iconButton(R.drawable.ic_close, "Réduire les commandes", this::collapseCommands);
+        close.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
         header.addView(close);
         panel.addView(header);
 
         LinearLayout transport = new LinearLayout(this);
-        transport.addView(compactButton("▤", "Choisir une autre phrase", this::showParagraphSelection));
-        transport.addView(compactButton("⏮", "Phrase précédente", () -> voiceEngine.previousSentence()));
-        playPauseConfigBtn = compactButton("▶", "Lire ou mettre en pause", this::togglePlayback);
-        playPauseConfigBtn.setTextColor(Color.parseColor(palette.onAccent));
-        playPauseConfigBtn.getBackground().setTint(Color.parseColor(palette.accent));
+        transport.addView(iconButton(R.drawable.ic_text, "Choisir une autre phrase", this::showParagraphSelection));
+        transport.addView(iconButton(R.drawable.ic_previous, "Phrase précédente", () -> voiceEngine.previousSentence()));
+        playPauseConfigBtn = iconButton(R.drawable.ic_play, "Lire", this::togglePlayback);
+        playPauseConfigBtn.setColorFilter(getColor(R.color.ic_launcher_background));
+        playPauseConfigBtn.setBackground(tile(true));
         transport.addView(playPauseConfigBtn);
-        transport.addView(compactButton("⏭", "Phrase suivante", () -> voiceEngine.nextSentence()));
-
+        transport.addView(iconButton(R.drawable.ic_next, "Phrase suivante", () -> voiceEngine.nextSentence()));
         panel.addView(transport);
 
         LinearLayout options = new LinearLayout(this);
-        voicePickerButton = compactButton("Voix ▾", "Choisir la voix", () -> {
+        voicePickerButton = compactButton(R.drawable.ic_voice, "Voix", "Choisir la voix", () -> {
             android.widget.PopupMenu menu = new android.widget.PopupMenu(this, voicePickerButton);
             List<FishVoiceEngine.VoiceSpec> voices = voiceEngine.voices();
             voices.removeIf(spec -> !VoicePacks.ready(this,spec.pocket()));
             if (voices.isEmpty()) {
-                Toast.makeText(this, "Télécharge une voix dans Fish Reader → Voix.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Télécharge une voix dans Vespr Vox → Voix.", Toast.LENGTH_SHORT).show();
                 return;
             }
             for (int i = 0; i < voices.size(); i++) {
@@ -451,7 +409,7 @@ public class FishOverlayService extends Service {
             });
             menu.show();
         });
-        speedPickerButton = compactButton("1× ▾", "Choisir la vitesse", () -> {
+        speedPickerButton = compactButton(R.drawable.ic_speed, "1×", "Choisir la vitesse", () -> {
             final float[] values = {0.85f, 1f, 1.25f, 1.5f, 1.75f, 2f};
             android.widget.PopupMenu menu = new android.widget.PopupMenu(this, speedPickerButton);
             for (int i = 0; i < values.length; i++) menu.getMenu().add(0, i, i, speedLabel(values[i]));
@@ -466,11 +424,11 @@ public class FishOverlayService extends Service {
         options.addView(speedPickerButton);
         panel.addView(options);
         LinearLayout actions = new LinearLayout(this);
-        actions.addView(compactButton("Nouveau scan", "Scanner un nouveau document", () -> beginScreenScan(false)));
-        actions.addView(compactButton("Texte copié", "Lire le texte copié", this::readCopiedOrSelectedTextWithFocus));
+        actions.addView(compactButton(R.drawable.ic_scan, "Scanner", "Scanner un nouveau document", () -> beginScreenScan(false)));
+        actions.addView(compactButton(R.drawable.ic_clipboard, "Texte copié", "Lire le texte copié", this::readCopiedOrSelectedTextWithFocus));
         panel.addView(actions);
         LinearLayout finish = new LinearLayout(this);
-        finish.addView(compactButton("■   Terminer la session", "Terminer la session", this::endSession));
+        finish.addView(compactButton(R.drawable.ic_stop, "Terminer la session", "Terminer la session", this::endSession));
         panel.addView(finish);
         if (BuildConfig.DEBUG) {
             TextView detail=new TextView(this);
@@ -481,7 +439,7 @@ public class FishOverlayService extends Service {
             detail.setVerticalScrollBarEnabled(true);
             detail.setMovementMethod(android.text.method.ScrollingMovementMethod.getInstance());
             detail.setVisibility(View.GONE);
-            TextView inspect=compactButton("Comparer le texte", "Comparer la phrase et la prononciation", () -> {
+            TextView inspect=compactButton(R.drawable.ic_compare, "Comparer le texte", "Comparer la phrase et la prononciation", () -> {
                 if (detail.getVisibility()==View.VISIBLE) {
                     detail.setText("");
                     detail.setVisibility(View.GONE);
@@ -502,15 +460,45 @@ public class FishOverlayService extends Service {
         return panel;
     }
 
-    private TextView compactButton(String text, String description, Runnable action) {
-        TextView button = createFlexButton(text, currentTheme().paper, currentTheme().ink);
-        button.setContentDescription(description);
-        button.setMinHeight(dp(44));
+    private Drawable tile(boolean active) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(13));
+        shape.setColor(getColor(active ? R.color.vespr_teal : R.color.vespr_tile));
+        return new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(active ? 0x36FFFFFF : 0x231F5759), shape, null);
+    }
+
+    private void setupTile(View button, String description, Runnable action) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
-        lp.setMargins(dp(2),dp(2),dp(2),dp(2));
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         button.setLayoutParams(lp);
-        button.setTextSize(text.length() < 3 ? 19 : 13);
-        button.setOnClickListener(view -> action.run());
+        button.setBackground(tile(false));
+        button.setContentDescription(description);
+        button.setTooltipText(description);
+        button.setOnClickListener(v -> action.run());
+    }
+
+    private ImageView iconButton(int image, String description, Runnable action) {
+        ImageView button = new ImageView(this);
+        setupTile(button, description, action);
+        button.setScaleType(ImageView.ScaleType.CENTER);
+        button.setImageResource(image);
+        return button;
+    }
+
+    private TextView compactButton(int image, String text, String description, Runnable action) {
+        TextView button = new TextView(this);
+        setupTile(button, description, action);
+        button.setText(text);
+        button.setSingleLine();
+        button.setEllipsize(TextUtils.TruncateAt.END);
+        button.setTextSize(13);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setTextColor(getColor(R.color.vespr_teal));
+        button.setGravity(Gravity.CENTER);
+        button.setPaddingRelative(dp(10), 0, dp(8), 0);
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(image, 0, 0, 0);
+        button.setCompoundDrawablePadding(dp(5));
         return button;
     }
 
@@ -521,9 +509,15 @@ public class FishOverlayService extends Service {
 
     private void refreshCompactPickers() {
         if (voicePickerButton != null) {
-            voicePickerButton.setText(voiceEngine.getSelectedVoice().label + " ▾");
+            String voice = voiceEngine.getSelectedVoice().label;
+            voicePickerButton.setText(voice);
+            voicePickerButton.setContentDescription("Choisir la voix, " + voice);
         }
-        if (speedPickerButton != null) speedPickerButton.setText(speedLabel(voiceEngine.getSpeedMultiplier()) + " ▾");
+        if (speedPickerButton != null) {
+            String speed = speedLabel(voiceEngine.getSpeedMultiplier());
+            speedPickerButton.setText(speed);
+            speedPickerButton.setContentDescription("Choisir la vitesse, " + speed);
+        }
     }
 
     private void collapseCommands() {
@@ -575,22 +569,6 @@ public class FishOverlayService extends Service {
         attachInteractiveScanCanvas();
     }
 
-    private TextView createFlexButton(String text, String bgHex, String fgHex) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextColor(Color.parseColor(fgHex));
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.0f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(6), dp(7), dp(6), dp(7));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor(bgHex));
-        bg.setCornerRadius(dp(10));
-        tv.setBackground(bg);
-        tv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
-        return tv;
-    }
-
     private void switchUiState(int state) {
         String theme = getSharedPreferences("fish_reader_prefs", MODE_PRIVATE).getString("theme", "papier");
         if (rootContainer != null && configPanelView != null && !theme.equals(appliedTheme)) {
@@ -606,6 +584,7 @@ public class FishOverlayService extends Service {
             diagnosticText.setVisibility(View.GONE);
         }
         currentUiState = state;
+        updateWaveAnimation();
         if (idleCircleView == null || verticalPillView == null || configPanelView == null) return;
         idleCircleView.setVisibility(state == UI_STATE_IDLE_CIRCLE ? View.VISIBLE : View.GONE);
         verticalPillView.setVisibility(state == UI_STATE_VERTICAL_PILL ? View.VISIBLE : View.GONE);
@@ -831,7 +810,7 @@ public class FishOverlayService extends Service {
 
     private void beginScreenScan(boolean continuation) {
         FishAccessibilityService svc = FishAccessibilityService.getInstance();
-        if (svc == null) { showScanFailure("Activez FishReader dans Accessibilité pour scanner."); return; }
+        if (svc == null) { showScanFailure("Activez Vespr Vox dans Accessibilité pour scanner."); return; }
         if (svc.systemPanelVisible()) { suspendCaptureForPanel(); return; }
         final String expectedScope = svc.getDocumentScope();
         if (getPackageName().equals(svc.getForegroundPackage()) || svc.getForegroundPackage().isEmpty()) {
@@ -1260,18 +1239,10 @@ public class FishOverlayService extends Service {
         if(continuous.waitingForPage()) isPlaying=true;
         if (playbackButton != null) playbackButton.setContentDescription(isPlaying
                 ? "Mettre en pause" : totalSents > 0 || pausedBetweenPages ? "Reprendre la lecture" : "Ouvrir les commandes");
-        if (this.verticalCircleSymbolView != null && this.verticalCircleHaloDrawable != null) {
-            if (isPlaying) {
-                this.verticalCircleSymbolView.setText("ıǀı");
-                this.verticalCircleSymbolView.setTextColor(Color.parseColor("#FFFCF5"));
-                this.verticalCircleHaloDrawable.setColor(Color.parseColor("#381F5F63"));
-                this.verticalCircleHaloDrawable.setStroke(dp(2), Color.parseColor("#FFFCF5"));
-            } else {
-                this.verticalCircleSymbolView.setText("▶");
-                this.verticalCircleSymbolView.setTextColor(Color.parseColor("#F3DC9A"));
-                this.verticalCircleHaloDrawable.setColor(Color.parseColor("#28F59E0B"));
-                this.verticalCircleHaloDrawable.setStroke(dp(2), Color.parseColor("#F3DC9A"));
-            }
+        speaking = isPlaying && !isLoading && !continuous.waitingForPage();
+        if (waveView != null) {
+            waveView.setImageResource(isPlaying ? R.drawable.ic_waves : R.drawable.ic_play);
+            updateWaveAnimation();
         }
 
         if (statusHeaderTextView != null) {
@@ -1281,36 +1252,39 @@ public class FishOverlayService extends Service {
         }
 
         if (this.playPauseConfigBtn != null) {
-            this.playPauseConfigBtn.setText(isPlaying ? "Ⅱ" : "▶");
+            playPauseConfigBtn.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+            playPauseConfigBtn.setTooltipText(isPlaying ? "Mettre en pause" : "Lire");
             this.playPauseConfigBtn.setContentDescription(isPlaying ? "Mettre en pause" : "Lire");
         }
 
         refreshCompactPickers();
     }
 
-    private void startHaloPulseAnimation() {
-        this.pulseAnimator = ValueAnimator.ofFloat(0.88f, 1.08f);
-        this.pulseAnimator.setDuration(1050L);
-        this.pulseAnimator.setRepeatCount(ValueAnimator.INFINITE);
-        this.pulseAnimator.setRepeatMode(ValueAnimator.REVERSE);
-        this.pulseAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-            @Override
-            public void onAnimationUpdate(ValueAnimator animation) {
-                float scale = (Float) animation.getAnimatedValue();
-                if (FishOverlayService.this.verticalCircleSymbolView == null
-                        || FishOverlayService.this.voiceEngine == null
-                        || !FishOverlayService.this.voiceEngine.isPlaying()) {
-                    if (FishOverlayService.this.verticalCircleSymbolView != null) {
-                        FishOverlayService.this.verticalCircleSymbolView.setScaleX(1.0f);
-                        FishOverlayService.this.verticalCircleSymbolView.setScaleY(1.0f);
-                    }
-                    return;
-                }
-                FishOverlayService.this.verticalCircleSymbolView.setScaleX(scale);
-                FishOverlayService.this.verticalCircleSymbolView.setScaleY(scale);
-            }
-        });
-        this.pulseAnimator.start();
+    private void updateWaveAnimation() {
+        if (waveView == null) return;
+        boolean animate = speaking && currentUiState == UI_STATE_VERTICAL_PILL
+                && ValueAnimator.areAnimatorsEnabled() && !destroyed;
+        if (!animate) {
+            if (pulseAnimator != null) pulseAnimator.cancel();
+            waveView.setScaleX(1f);
+            waveView.setScaleY(1f);
+            waveView.setAlpha(1f);
+            return;
+        }
+        if (pulseAnimator == null) {
+            pulseAnimator = ValueAnimator.ofFloat(0f, 1f);
+            pulseAnimator.setDuration(850L);
+            pulseAnimator.setRepeatCount(ValueAnimator.INFINITE);
+            pulseAnimator.setRepeatMode(ValueAnimator.REVERSE);
+            pulseAnimator.addUpdateListener(animation -> {
+                float phase = (float) animation.getAnimatedValue();
+                float scale = .94f + .12f * phase;
+                waveView.setScaleX(scale);
+                waveView.setScaleY(scale);
+                waveView.setAlpha(.78f + .22f * phase);
+            });
+        }
+        if (!pulseAnimator.isStarted()) pulseAnimator.start();
     }
 
     private void attachDragAndClickListener(View target, final Runnable onTap) {
@@ -1538,22 +1512,22 @@ public class FishOverlayService extends Service {
             readAllBtnRect.set(closeScanBtnRect.left-dp(92),y,closeScanBtnRect.left,y+dp(52));
             frame.set(readAllBtnRect);
             frame.inset(dp(1),dp(7));
-            glass.setColor(0xFFD1F4E9);
+            glass.setColor(0xFFF5F3EB);
             c.drawRoundRect(frame,dp(19),dp(19),glass);
-            lettering.setColor(0xFF123F40);
+            lettering.setColor(0xFF1F5759);
             lettering.setTextSize(dp(13));
             float baseline = cy-(lettering.ascent()+lettering.descent())/2;
             c.drawText("Tout lire",readAllBtnRect.centerX(),baseline,lettering);
             lettering.setColor(Color.WHITE);
             float space = readAllBtnRect.left-bannerRect.left;
-            String title = resumeAt >= 0 ? "▶ Reprendre" : "Touche une phrase";
+            String title = resumeAt >= 0 ? "Reprendre" : "Touche une phrase";
             if (lettering.measureText(title)+dp(8)>space) title = resumeAt>=0 ? "Reprendre" : "Sélection";
             resumeBtn.setEmpty();
             if (resumeAt>=0) resumeBtn.set(bannerRect.left,y,readAllBtnRect.left,y+dp(30));
             if (space > lettering.measureText(title)) {
                 c.drawText(title,bannerRect.left+space/2,baseline-dp(7),lettering);
                 lettering.setTextSize(dp(10));
-                lettering.setColor(0xFFD1F4E9);
+                lettering.setColor(0xFFF5F3EB);
                 String tip = "Ici pour déplacer la barre";
                 if (lettering.measureText(tip) > space-dp(8)) tip = "";
                 c.drawText(tip,bannerRect.left+space/2,baseline+dp(9),lettering);

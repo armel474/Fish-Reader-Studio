@@ -118,7 +118,7 @@ final class VoiceFiles {
             c.setConnectTimeout(20000);
             c.setReadTimeout(45000);
             c.setRequestProperty("Accept-Encoding","identity");
-            c.setRequestProperty("User-Agent","FishReader/1.13 Android");
+            c.setRequestProperty("User-Agent","VesprVox/1.14 Android");
             if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
             int status=c.getResponseCode();
             if(status==200 || status==206) return c;

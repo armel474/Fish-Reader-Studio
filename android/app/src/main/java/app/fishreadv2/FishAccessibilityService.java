@@ -478,7 +478,7 @@ public class FishAccessibilityService extends AccessibilityService {
         return result;
     }
 
-    /** Called only after FishReader's own windows have been hidden. */
+    /** Called only after Vespr Vox's own windows have been hidden. */
     static void applyGrid(List<ScreenBlock> blocks,List<SentenceMap.Box> lines,float density) {
         List<ReadingGrid.Row> rows=ReadingGrid.detect(lines,density);
         if (rows.isEmpty()) return;
@@ -758,7 +758,7 @@ public class FishAccessibilityService extends AccessibilityService {
                 "reels", "watch", "marketplace", "écrire un commentaire…",
                 "écrire un commentaire...", "voir plus", "voir la traduction",
                 "afficher l'original", "partagé avec public", "sponsorisé",
-                "fish reader", "lire", "pause", "stop", "texte copié"
+                "vespr vox", "lire", "pause", "stop", "texte copié"
         };
         for (String noise : exactNoise) {
             if (lower.equals(noise)) {

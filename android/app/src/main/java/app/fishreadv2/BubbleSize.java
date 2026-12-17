@@ -7,5 +7,5 @@ final class BubbleSize {
     static final int MAX = 56;
     static int clamp(int value) { return Math.min(MAX, Math.max(MIN, value)); }
     static int touch(int value) { return Math.max(48, clamp(value)); }
-    static int glyph(int value) { return Math.round(clamp(value) * 24f / 56f); }
+    static int mark(int value) { return Math.round(clamp(value) * .80f); }
 }

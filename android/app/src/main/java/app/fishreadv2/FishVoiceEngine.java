@@ -329,7 +329,7 @@ public class FishVoiceEngine {
         notifyState();
         syncLockedVoiceFromPrefs();
         if (!VoicePacks.ready(context,selectedVoice.pocket())) {
-            failPlayback("Ouvre Fish Reader → Voix pour télécharger une voix.");
+            failPlayback("Ouvre Vespr Vox → Voix pour télécharger une voix.");
             return;
         }
         for (int i=0;i<=3;i++) enqueue(currentIndex+i);

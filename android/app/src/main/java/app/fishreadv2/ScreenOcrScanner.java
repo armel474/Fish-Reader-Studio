@@ -74,7 +74,7 @@ final class ScreenOcrScanner {
                 }
             });
         } catch (RuntimeException error) {
-            callback.onFailure("Impossible de capturer l’écran. Vérifiez puis réactivez le service d’accessibilité FishReader.");
+            callback.onFailure("Impossible de capturer l’écran. Vérifiez puis réactivez le service d’accessibilité Vespr Vox.");
         }
     }
 

@@ -1,17 +1,17 @@
-# FishReader Android — 1.13.2-dev
+# Vespr Vox Android — 1.14.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
-projet `app.fishreadv2`. La version debug Fish Reader Test utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
+projet `app.fishreadv2`. La version debug Vespr Vox utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
 `codex/android-scan-sessions-ocr` ; les APK 1.2 de `public/` ne sont pas remplacés.
 
 ## Utilisation
 
-Dans Réglages, Taille de la bulle ajuste le bouton au repos de 28 à 56 dp. La valeur par défaut est 40 dp. La zone tactile garde au moins 48 dp. La pilule de lecture reste inchangée.
+Dans Réglages, Taille de la bulle ajuste le bouton au repos de 28 à 56 dp. La valeur par défaut est 40 dp. La zone tactile garde au moins 48 dp. La pilule affiche les ondes pendant la lecture et le bouton de reprise en pause.
 
 - Sans document chargé, toucher la bulle lance un scan et propose les blocs.
 - Pendant la lecture, toucher le logo animé pour suspendre la voix. Toucher ▶
   pour reprendre. Les voix installées gardent la position audio si la voix,
-  la vitesse et la phrase restent inchangées. Les trois points ouvrent les commandes.
+  la vitesse et la phrase restent inchangées. Le chevron ouvre les commandes.
   Sans piste chargée, le bouton du haut ouvre également les commandes. Le panneau
   propose lecture/pause, arrêt, sauts de phrase, sélection d'un autre bloc,
   voix, vitesse, nouveau scan et texte copié. Toucher à l'extérieur le replie.
@@ -45,7 +45,7 @@ Une phrase très courte peut finir avant la préparation du prochain écran.
 
 Pause et Stop désarment le suivi. Un changement d'application ou de fenêtre ferme
 la session ; revenir n'entraîne pas de reprise automatique. Les fenêtres de menu
-propres à FishReader sont distinguées de son écran principal.
+propres à Vespr Vox sont distinguées de son écran principal.
 
 **Limite à tester :** Android n'expose pas d'identifiant de document universel.
 Deux documents ouverts dans une même fenêtre avec un titre identique peuvent
@@ -116,8 +116,8 @@ pas les essais sur Galaxy S25 Ultra / Android 16.
 ## Essais sur téléphone
 
 1. Activer l'option de suivi, rester au repos puis défiler dans l'accueil et les
-   réglages : aucun scan spontané. Ouvrir FishReader : aucun autoscan de lui-même.
-2. Scanner un texte dans Meta AI, choisir un bloc et lire. Tester une pause de 60 secondes au milieu de la phrase, reprendre puis toucher ⋯ pour vérifier les
+   réglages : aucun scan spontané. Ouvrir Vespr Vox : aucun autoscan de lui-même.
+2. Scanner un texte dans Meta AI, choisir un bloc et lire. Tester une pause de 60 secondes au milieu de la phrase, reprendre puis toucher le chevron pour vérifier les
    commandes compactes, position de la bulle conservée, menus voix/vitesse utilisables.
 3. Toucher hors du panneau, puis rouvrir. Tester Pause puis Terminer la session. Seule la pause conserve la position.
 4. Reprendre la lecture et défiler dans le même document : actualisation après
@@ -138,7 +138,7 @@ Vérifier sur téléphone le basculement entre les moteurs à 1× et 1,25×, la 
 
 Toucher la phrase directement dans le scan. Le surlignage suit la voix.
 Pendant la lecture, les gestes restent disponibles pour l’application dessous.
-Pour changer de point de départ, ouvrir les commandes puis toucher ▤.
+Pour changer de point de départ, ouvrir les commandes puis toucher les lignes de texte.
 Après un défilement, relancer le scan si nécessaire.
 
 Reprendre propose la dernière phrase interrompue sur le même écran pendant

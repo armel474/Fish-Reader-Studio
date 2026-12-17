@@ -11,6 +11,6 @@ final class ReaderTheme {
     static ReaderTheme forId(String id) {
         if ("sepia".equals(id)) return new ReaderTheme("#EFE3CC", "#F6ECD9", "#3B2F22", "#6A5843", "#D9C7A6", "#1D5458", "#FFFCF5");
         if ("nuit".equals(id)) return new ReaderTheme("#1C1A17", "#26231F", "#ECE4D6", "#A89E8F", "#3A352E", "#7FB8B3", "#1C1A17");
-        return new ReaderTheme("#F7F2E8", "#FFFCF5", "#2A241D", "#6B6155", "#E2D8C6", "#1F5F63", "#FFFCF5");
+        return new ReaderTheme("#F5F3EB", "#FFFCF5", "#2A241D", "#6B6155", "#E2D8C6", "#1F5759", "#F5F3EB");
     }
 }

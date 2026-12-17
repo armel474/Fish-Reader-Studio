@@ -152,13 +152,20 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(28), dp(20), dp(24));
         scroll.addView(root);
-        TextView eyebrow = label(selectedSection == 0 ? "SYNTHÈSE VOCALE HORS LIGNE" : "FISH READER", 12, palette.accent);
+        TextView eyebrow = label(selectedSection == 0 ? "SYNTHÈSE VOCALE HORS LIGNE" : "VESPR VOX", 12, palette.accent);
         eyebrow.setLetterSpacing(0.13f);
         eyebrow.setTypeface(Typeface.DEFAULT_BOLD);
         stack(root, eyebrow, 0);
         String[] tabs = {"Accueil", "Voix", "Réglages"};
-        TextView title = label(selectedSection == 0 ? "Fish Reader" : tabs[selectedSection], 36, palette.ink);
+        TextView title = label(selectedSection == 0 ? getString(R.string.app_name) : tabs[selectedSection], 36, palette.ink);
         title.setTypeface(Typeface.SERIF);
+        if (selectedSection == 0) {
+            android.graphics.drawable.Drawable mark = getDrawable(R.drawable.ic_vespr).mutate();
+            mark.setTint(Color.parseColor(palette.accent));
+            title.setCompoundDrawablesRelativeWithIntrinsicBounds(mark, null, null, null);
+            title.setCompoundDrawablePadding(dp(12));
+            title.setGravity(Gravity.CENTER_VERTICAL);
+        }
         stack(root, title, 6);
         if (selectedSection == 0) {
             if (!VoicePacks.ready(this,false) && !VoicePacks.ready(this,true)) {
@@ -170,7 +177,7 @@ public class MainActivity extends Activity {
             boolean access = isAccessibilityServiceEnabled();
             LinearLayout first = card(root, "Lire à l’écran");
             stack(first, label(overlay && access
-                    ? "Touche une phrase pour démarrer. Touche le logo animé pour faire pause, puis ▶ pour reprendre. Les trois points ouvrent les commandes."
+                    ? "Touche une phrase pour démarrer. Touche les ondes pour faire pause, puis le triangle pour reprendre. Le chevron ouvre les commandes."
                     : "Deux autorisations permettent d’afficher la bulle et de repérer le texte à ta demande.", 16, palette.muted), 8);
             if (!overlay) stack(first, action("Autoriser la bulle", true, v -> requestOverlayPermission()), 14);
             if (!access) stack(first, action("Activer l’accessibilité", overlay, v -> openAccessibilitySettings()), 10);
@@ -254,7 +261,7 @@ public class MainActivity extends Activity {
                     int size = BubbleSize.MIN + progress;
                     value.setText(size + " dp");
                     preview.removeAllViews();
-                    preview.addView(new BubbleIcon(MainActivity.this, palette, size),
+                    preview.addView(new BubbleIcon(MainActivity.this, size),
                             new android.widget.FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
                     if (size != prefs.getInt(BubbleSize.KEY, BubbleSize.DEFAULT)) {
                         prefs.edit().putInt(BubbleSize.KEY, size).apply();
@@ -265,7 +272,7 @@ public class MainActivity extends Activity {
                 public void onStopTrackingTouch(android.widget.SeekBar bar) {}
             });
             value.setText(diameter + " dp");
-            preview.addView(new BubbleIcon(this, palette, diameter),
+            preview.addView(new BubbleIcon(this, diameter),
                     new android.widget.FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
             stack(bubble, slider, 4);
             stack(bubble, value, 0);
@@ -288,8 +295,8 @@ public class MainActivity extends Activity {
             }
             String[] descriptions = {
                 "Lis uniquement le texte scanné à l’écran.",
-                "Fais défiler la page pour que Fish Reader repère la suite.",
-                "Après ton choix de phrase, Fish Reader cherche la suite et fait défiler le texte si nécessaire. Touche le logo pour suspendre la lecture et le défilement."
+                "Fais défiler la page pour que Vespr Vox repère la suite.",
+                "Après ton choix de phrase, Vespr Vox cherche la suite et fait défiler le texte si nécessaire. Touche les ondes pour suspendre la lecture et le défilement."
             };
             TextView hint = label(descriptions[Math.max(0,Math.min(2,mode))],15,palette.muted);
             modes.setOnCheckedChangeListener((group,id) -> {
@@ -301,9 +308,9 @@ public class MainActivity extends Activity {
             stack(options,modes,6);
             stack(options,hint,4);
             LinearLayout privacy = card(root, "Confidentialité");
-            stack(privacy, label("Fish Reader analyse l’écran sur cet appareil et utilise des voix de synthèse hors ligne. Aucun compte requis.", 15, palette.muted), 8);
+            stack(privacy, label("Vespr Vox analyse l’écran sur cet appareil et utilise des voix de synthèse hors ligne. Aucun compte requis.", 15, palette.muted), 8);
             stack(privacy, action("Accès à l’écran", false, v -> openAccessibilitySettings()), 12);
-            stack(root, label("Fish Reader  ·  " + BuildConfig.VERSION_NAME, 13, palette.muted), 20);
+            stack(root, label("Vespr Vox  ·  " + BuildConfig.VERSION_NAME, 13, palette.muted), 20);
         }
         LinearLayout nav = new LinearLayout(this);
         nav.setPadding(dp(12), dp(10), dp(12), dp(10));

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+    <path
+        android:name="capricorn"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@color/vespr_teal"
+        android:strokeWidth="3.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M19,20 C22,16 25,18 25,23 L25,35 M25,26 C26,16 34,15 34,23 L34,33 C34,43 44,44 44,36 C44,30 37,30 34,38 C32,43 30,46 25,47" />
+    <path
+        android:name="left"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@color/vespr_teal"
+        android:strokeWidth="3.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M8,14 Q-3,32 8,50 M12.6,19 Q4.6,32 12.6,45 M17,24 Q12,32 17,40" />
+    <path
+        android:name="right"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@color/vespr_teal"
+        android:strokeWidth="3.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M56,14 Q67,32 56,50 M51.4,19 Q59.4,32 51.4,45 M47,24 Q52,32 47,40" />
+</vector>
