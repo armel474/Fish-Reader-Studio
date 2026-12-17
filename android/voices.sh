@@ -1,44 +1,27 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-base=https://github.com/k2-fsa/sherpa-onnx/releases/download
-mkdir -p app/libs app/src/main/assets build/speech
+mkdir -p app/libs app/src/main/assets/voices build/speech
+assets=app/src/main/assets/voices
 fetch() {
-    if [ ! -f "$3" ] || ! echo "$2  $3" | sha256sum -c --status 2>/dev/null; then
-        curl -fLsS --retry 3 "$base/$1" -o "$3.tmp"
+    if ! echo "$2  $3" | sha256sum -c --status 2>/dev/null; then
+        curl --retry 4 -fLsS "$1" -o "$3.tmp"
         echo "$2  $3.tmp" | sha256sum -c -
         mv "$3.tmp" "$3"
     fi
 }
-fetch v1.12.26/sherpa-onnx-1.12.26.aar 166b107c707771ceb9a97b9d02e07d47ddd116d1ae22e72aa7ffcbb1f735408f app/libs/sherpa.aar
-pack() {
-    local dir="vits-piper-fr_FR-$1-${3:-medium-int8}"
-    fetch "tts-models/$dir.tar.bz2" "$2" "build/speech/$1.tar.bz2"
-    mkdir -p "build/speech/$1"
-    tar -xjf "build/speech/$1.tar.bz2" --strip-components=1 -C "build/speech/$1"
-}
-pack siwis 3909cff9b3cfd4820c66aa13bf554315c82e34899c161f0b446ece372bc4b5ec
-pack tom b158f884eb4231b8dddd372c3dc506949630c992a8e48ca692a90323e8bb4e09
-pack miro 301fc4b6a49f6feb466cb2e03e8f26e81060cc82675f7ef77b812fee36781911 high-int8
-python3 - <<'PY'
-from pathlib import Path
-from hashlib import sha256
-from zipfile import ZipFile, ZIP_DEFLATED
-with ZipFile("app/src/main/assets/piper.zip","w", ZIP_DEFLATED) as z:
-    for name in ("siwis","tom","miro"):
-        p = Path("build/speech")/name
-        model, = p.glob("*.onnx")
-        z.write(model, name+".onnx")
-        z.write(p/"tokens.txt", name+".txt")
-        assert (p/"espeak-ng-data"/"phontab").is_file()
-        files = sorted(f for f in (p/"espeak-ng-data").rglob("*") if f.is_file())
-        hashes = {str(f.relative_to(p)): sha256(f.read_bytes()).digest() for f in files}
-        if name == "siwis":
-            reference = hashes
-        elif hashes == reference:
-            z.writestr(name+".shared", "siwis")
-            print("Shared phoneme data:", name)
-            continue
-        for f in files:
-            z.write(f, name+"/"+str(f.relative_to(p)))
-PY
+base=https://github.com/k2-fsa/sherpa-onnx/releases/download
+fetch "$base/v2.0.4/sherpa-onnx-2.0.4.aar" 1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc app/libs/sherpa.aar
+fetch "$base/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2" 82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427 build/speech/super.tar.bz2
+mkdir -p build/speech/super
+tar xjf build/speech/super.tar.bz2 --strip-components=1 -C build/speech/super
+cp build/speech/super/{*.onnx,*.bin,tts.json} "$assets/"
+cp build/speech/super/LICENSE app/src/main/assets/supertone-code.txt
+cp build/pocket/upstream/LICENSE app/src/main/assets/kyutai.txt
+base=https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/french
+fetch "$base/model.safetensors" 56366cfed6c25bfcd3bf4c61e66e06efaf52e78a5d06e1dcade1c588495bc699 "$assets/model.safetensors"
+fetch "$base/tokenizer.json" 6211acffe9cb95172f71f0051f18e26ea305b2b32ea00b331ee976551c70887f "$assets/tokenizer.json"
+fetch "$base/embeddings/estelle.safetensors" d9efd55657f74ba9483caec23f9fd1d155e121b058feef86af3760d54ea8aa15 "$assets/estelle.safetensors"
+fetch "$base/embeddings/paul.safetensors" 85d2f623d5de93dbc33b56f7cbdb90bfaf100c1a7a0958848326223bc7cda5ed "$assets/paul.safetensors"
+cp pocket/french.yaml "$assets/"
+rm -f app/src/main/assets/piper.zip

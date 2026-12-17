@@ -43,8 +43,8 @@ final class Release112Test {
         String broken=phrase.replace("vous","vo us").replace("voulez","vou lez");
         check(FrenchPronunciation.repair(broken).equals(phrase));
         check(FrenchPronunciation.repair("so uvent sou vent souv ent").equals("souvent souvent souvent"));
-        check(FrenchPronunciation.speak("4 500 $ ou 9 500 $",true).equals("4500 dollars ou 9500 dollars"));
-        check(FrenchPronunciation.speak("1,05 €",false).equals("1 euro et 5 centimes"));
+        check(FrenchPronunciation.speak("4 500 $ ou 9 500 $",true).equals("quatre mille cinq cents dollars ou neuf mille cinq cents dollars"));
+        check(FrenchPronunciation.speak("1,05 €",false).equals("un euro et cinq centimes"));
         check(SpeechText.nativeSpan("Avant. "+phrase+" Après.",broken).equals(phrase));
         check(SpeechText.nativeSpan(phrase+phrase,broken)==null);
         check(SpeechText.split("Chez\nDigiHunt, la lec\u00ad\nture.").equals(asList("Chez DigiHunt, la lecture.")));

@@ -36,3 +36,40 @@ jobs:
           key: pocket-arm64-v1-${{ hashFiles('android/pocket/Cargo.toml') }}
       - name: Build Pocket TTS ARM64
         run: bash android/pocket/build.sh
+      - name: Prepare verified offline French voices
+        run: bash android/voices.sh
+      - name: Reuse development signing key
+        uses: actions/cache@v4
+        with:
+          path: android/.signing/debug.keystore
+          key: fishreader-preview-debug-v2
+      - name: Prepare preview signing key
+        run: |
+          mkdir -p android/.signing
+          export FISH_DEBUG_KEY="$GITHUB_WORKSPACE/android/.signing/debug.keystore"
+          if [ ! -f "$FISH_DEBUG_KEY" ]; then
+            keytool -genkeypair -keystore "$FISH_DEBUG_KEY" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          echo "FISH_DEBUG_KEY=$FISH_DEBUG_KEY" >> "$GITHUB_ENV"
+      - name: Build debug APK and check Android lint
+        working-directory: android
+        run: sh gradlew assembleDebug lintDebug --no-daemon
+      - name: Verify the APK has no internet permission
+        working-directory: android
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions app/build/outputs/apk/debug/app-debug.apk > build-permissions.txt
+          if grep -q 'android.permission.INTERNET' build-permissions.txt; then
+            cat build-permissions.txt
+            exit 1
+          fi
+      - name: Print lint errors if a check fails
+        if: failure()
+        working-directory: android
+        run: cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FishReader-1.13.0-dev-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+

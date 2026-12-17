@@ -1,0 +1,20 @@
+Fish Reader • Édition de test pour usage personnel
+Les voix sont générées par intelligence artificielle sur l’appareil. Toute utilisation de Supertonic 3 est soumise aux conditions OpenRAIL-M ci-dessous, en particulier à l’article 5 et à l’annexe A. Signaler explicitement la synthèse lors de toute diffusion. Ne pas usurper une identité ou utiliser les voix pour nuire.
+
+Supertonic 3 © Supertone Inc. — modèle OpenRAIL-M, exemples MIT.
+https://huggingface.co/supertone-oss-archive/supertonic-3
+Conversion ONNX et quantification INT8 par le projet sherpa-onnx, version du 11 mai 2026. Aucun réentraînement.
+sherpa-onnx © Xiaomi Corporation et contributeurs — Apache 2.0.
+https://github.com/k2-fsa/sherpa-onnx
+
+Pocket TTS © Kyutai — moteur Rust adapté pour Android, licence MIT.
+https://github.com/kyutai-labs/pocket-tts
+xn-ptts © Gradium et contributeurs — Apache 2.0.
+https://github.com/gradium-ai/xn-ptts
+Poids français sans clonage et profils de Kyutai, non modifiés, CC BY 4.0.
+https://huggingface.co/kyutai/pocket-tts-without-voice-cloning
+Estelle — Kyutai, Unmute, CC0. Paul — VCTK p259, version améliorée par Kyutai, CC BY 4.0.
+VCTK Corpus © C. Veaux, J. Yamagishi et K. MacDonald, Université d’Édimbourg.
+https://datashare.ed.ac.uk/handle/10283/3443
+https://huggingface.co/kyutai/tts-voices
+https://creativecommons.org/licenses/by/4.0/

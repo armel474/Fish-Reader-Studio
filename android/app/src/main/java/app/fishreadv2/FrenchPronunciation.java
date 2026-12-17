@@ -22,24 +22,6 @@ final class FrenchPronunciation {
         if(text.endsWith(".")) text=text.substring(0,text.length()-1);
         return SEO.matcher(text).matches() || IA.matcher(text).matches() || CHAT.matcher(text).matches() || PME.matcher(text).matches() || TPE.matcher(text).matches() || GPT.matcher(text).matches();
     }
-    private static final Pattern PRICE=Pattern.compile(
-            "(?<![\\p{L}\\d.,])([1-9]\\d{0,2}(?:[ \\u00a0\\u202f]\\d{3})+|0|[1-9]\\d{0,8})(?:,(\\d{2}))?[ \\u00a0\\u202f]*([$€])(?![\\p{L}\\d])");
-    private static String money(String input) {
-        Matcher m=PRICE.matcher(input);
-        StringBuffer result=new StringBuffer();
-        while(m.find()) {
-            String amount=m.group(1).replaceAll("[^0-9]","");
-            String unit=m.group(3).equals("$") ? " dollar" : " euro";
-            String cents=m.group(2);
-            if (cents!=null && !"00".equals(cents)) {
-                int value=Integer.parseInt(cents);
-                cents=" et "+value+(unit.equals(" dollar")?" cent":" centime")+(value>1?"s":"");
-            } else cents="";
-            m.appendReplacement(result,amount+unit+(amount.length()>1 || amount.compareTo("1")>0?"s":"")+cents);
-        }
-        return m.appendTail(result).toString();
-    }
-
     // Only join explicit, known OCR splits. Do not autocomplete unknown fragments.
     static String repair(String source) {
         return source.replace("\u00ad","").replace("\u200b","")
@@ -48,8 +30,20 @@ final class FrenchPronunciation {
                 .replaceAll("(?iu)\\b(vou) (lez|s)\\b","$1$2");
     }
 
+    static String prepare(String source,boolean pocket) {
+        String clean=repair(source).replaceAll("https?://\\S+", "lien web").replace('•', ',');
+        if (pocket) {
+            clean=CHAT.matcher(clean).replaceAll("ChatGPT");
+            clean=SEO.matcher(clean).replaceAll("S E O");
+            clean=PME.matcher(clean).replaceAll("PME");
+            clean=IA.matcher(clean).replaceAll("I A");
+            return FrenchNumbers.expand(clean);
+        }
+        return speak(clean,false);
+    }
+
     static String speak(String source,boolean siwis) {
-        String s=money(repair(source)).replaceAll("https?://\\S+", "lien web").replace('•', ',');
+        String s=repair(source).replaceAll("https?://\\S+", "lien web").replace('•', ',');
         s=token("DigiHunt").matcher(s).replaceAll("Didji Heunte");
         s=token("Squarespace").matcher(s).replaceAll("Squère spèce");
         s=token("Wix").matcher(s).replaceAll("Ouix");
@@ -60,6 +54,6 @@ final class FrenchPronunciation {
         s=SEO.matcher(s).replaceAll("èsse hé eau");
         s=IA.matcher(s).replaceAll("i ah");
         if(siwis) s=QUESTION.matcher(s).replaceFirst("$1Kèsse");
-        return s;
+        return FrenchNumbers.expand(s);
     }
 }

@@ -441,7 +441,7 @@ public class FishOverlayService extends Service {
                 return;
             }
             for (int i = 0; i < voices.size(); i++) {
-                menu.getMenu().add(0, i, i, voices.get(i).label);
+                menu.getMenu().add(0, i, i, (voices.get(i).pocket()?"Pocket TTS · ":"Supertonic 3 · ")+voices.get(i).label);
             }
             menu.setOnMenuItemClickListener(item -> {
                 voiceEngine.setSelectedVoiceById(voices.get(item.getItemId()).id);

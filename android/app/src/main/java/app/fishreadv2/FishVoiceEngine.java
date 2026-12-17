@@ -2,13 +2,6 @@ package app.fishreadv2;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.SystemClock;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
-import android.speech.tts.Voice;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -25,74 +18,26 @@ public class FishVoiceEngine {
 
     static final class VoiceSpec {
         final String id, label;
-        final Voice voice;
-        VoiceSpec(String model) {
-            voice = null;
-            id = "piper-" + model;
-            label = model.equals("siwis") ? "Siwis" : model.equals("miro") ? "Miro" : "Tom";
-        }
-        boolean neural() { return id.startsWith("piper-"); }
-        VoiceSpec(Voice v, String label) {
-            voice = v;
-            id = v == null ? "" : v.getName();
-            this.label = label;
-        }
+        VoiceSpec(String id,String label) { this.id=id; this.label=label; }
+        boolean pocket() { return id.startsWith("pocket-"); }
     }
 
-    private final List<VoiceSpec> available = new ArrayList<>();
+    private final List<VoiceSpec> available = java.util.Arrays.asList(
+        new VoiceSpec("super-0","Féminine 1"),
+        new VoiceSpec("super-5","Masculine 1"),
+        new VoiceSpec("super-2","Féminine 2"),
+        new VoiceSpec("super-7","Masculine 2"),
+        new VoiceSpec("pocket-estelle","Estelle"),
+        new VoiceSpec("pocket-paul","Paul"));
     private final LocalNarrator narrator;
-    private void builtins() {
-        available.clear();
-        available.add(new VoiceSpec("siwis"));
-        available.add(new VoiceSpec("miro"));
-        available.add(new VoiceSpec("tom"));
-    }
     private final SpeechQueue queue = new SpeechQueue();
-    private Runnable catalogListener;
-    private boolean closed;
-    private final VoiceSpec unavailable = new VoiceSpec(null, "Voix");
-    private VoiceSpec selectedVoice = unavailable;
+    private VoiceSpec selectedVoice = available.get(0);
 
     List<VoiceSpec> voices() { return new ArrayList<>(available); }
-    boolean ready() { return systemTtsReady; }
-    void onCatalogChanged(Runnable action) { catalogListener = action; }
-
-    void refreshVoices() {
-        if (!systemTtsReady || closed) return;
-        List<Voice> local = new ArrayList<>();
-        try {
-            Set<Voice> voices = systemTts.getVoices();
-            if (voices != null) for (Voice v : voices) {
-                if (v == null || v.getLocale() == null || !"fr".equals(v.getLocale().getLanguage())
-                        || v.getName() == null || v.isNetworkConnectionRequired()
-                        || v.getName().toLowerCase(Locale.ROOT).contains("network")
-                        || (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))) continue;
-                local.add(v);
-            }
-        } catch (RuntimeException ignored) {
-            local.clear();
-        }
-        local.sort(Comparator.comparingInt(Voice::getQuality).reversed()
-                .thenComparingInt(v -> "CA".equals(v.getLocale().getCountry()) ? 0 : 1)
-                .thenComparing(Voice::getName));
-        builtins();
-        Map<String,Integer> counts = new HashMap<>();
-        for (Voice v : local) {
-            String country = v.getLocale().getCountry();
-            String region = "CA".equals(country) ? "Canada" : "FR".equals(country) ? "France"
-                    : country.isEmpty() ? "Français" : country;
-            int n = counts.getOrDefault(region, 0) + 1;
-            counts.put(region, n);
-            available.add(new VoiceSpec(v, region + " " + n));
-        }
-        syncLockedVoiceFromPrefs();
-        if (catalogListener != null) catalogListener.run();
-        notifyState();
-    }
 
     private VoiceSpec syncLockedVoiceFromPrefs() {
         String id = prefs.getString(KEY_VOICE_ID, "");
-        selectedVoice = available.isEmpty() ? unavailable : available.get(0);
+        selectedVoice = available.get(0);
         for (VoiceSpec spec : available) if (spec.id.equals(id)) selectedVoice = spec;
         return selectedVoice;
     }
@@ -100,48 +45,6 @@ public class FishVoiceEngine {
     private float syncSpeedFromPrefs() {
         speedMultiplier = prefs.getFloat(KEY_SPEED_MULT, 1f);
         return speedMultiplier;
-    }
-
-    private void initSystemTts() {
-        systemTts = new TextToSpeech(context, status -> mainHandler.post(() -> {
-            if (closed) return;
-            systemTtsReady = status == TextToSpeech.SUCCESS;
-            if (systemTtsReady) {
-                attachUtteranceListener();
-                refreshVoices();
-            } else {
-                if (catalogListener != null) catalogListener.run();
-                notifyState();
-            }
-        }));
-    }
-
-    private void attachUtteranceListener() {
-        systemTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override public void onStart(String id) {
-                mainHandler.post(() -> {
-                    if (!isPlaying || !queue.accepts(id)) return;
-                    isLoading = false;
-                    notifyState();
-                });
-            }
-            @Override public void onRangeStart(String id, int start, int end, int frame) {
-                mainHandler.post(() -> {
-                    if (isPlaying && queue.accepts(id)) queue.range(id, start, spoken(currentIndex).length());
-                });
-            }
-            @Override public void onDone(String id) {
-                mainHandler.post(() -> {
-                    completed(id);
-                });
-            }
-            @Override public void onError(String id) {
-                mainHandler.post(() -> {
-                    if (isPlaying && (queue.accepts(id) || queue.id(currentIndex + 1).equals(id)))
-                        failPlayback("Lecture impossible avec cette voix. Essayez une autre voix hors ligne.");
-                });
-            }
-        });
     }
 
     public interface PlaybackListener {
@@ -154,25 +57,20 @@ public class FishVoiceEngine {
     private final Context context;
     private final SharedPreferences prefs;
     private PlaybackListener listener;
-    private TextToSpeech systemTts;
-    private volatile boolean systemTtsReady = false;
     private float speedMultiplier = 1.0f;
     private String[] sentences = new String[0];
     private int[] sentenceParagraphIndices = new int[0];
     private int currentIndex = 0;
     private volatile boolean isPlaying = false;
     private volatile boolean isLoading = false;
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     public FishVoiceEngine(Context context) {
         this.context = context.getApplicationContext();
         this.prefs = this.context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         narrator = new LocalNarrator(this.context);
-        builtins();
         syncLockedVoiceFromPrefs();
         syncSpeedFromPrefs();
         sActiveInstances.add(this);
-        initSystemTts();
     }
 
     public void setListener(PlaybackListener listener) {
@@ -274,12 +172,6 @@ public class FishVoiceEngine {
         if (startSentenceIdx >= 0) {
             queue.invalidate();
             narrator.cancel();
-            if (this.systemTts != null) {
-                try {
-                    this.systemTts.stop();
-                } catch (Throwable ignored) {
-                }
-            }
             this.sentences = flatSentences.toArray(new String[0]);
             this.sentenceParagraphIndices = new int[flatParaIndices.size()];
             for (int i = 0; i < flatParaIndices.size(); i++) {
@@ -323,12 +215,6 @@ public class FishVoiceEngine {
         }
         queue.invalidate();
         narrator.cancel();
-        if (this.systemTts != null) {
-            try {
-                this.systemTts.stop();
-            } catch (Throwable ignored) {
-            }
-        }
         this.sentences = flatSentences.toArray(new String[0]);
         this.sentenceParagraphIndices = new int[flatParaIndices.size()];
         for (int i = 0; i < flatParaIndices.size(); i++) {
@@ -358,7 +244,7 @@ public class FishVoiceEngine {
     }
 
     public void pause() {
-        if (selectedVoice.neural() && narrator.pauseTrack()) {
+        if (narrator.pauseTrack()) {
             isPlaying = false;
             isLoading = false;
             notifyState();
@@ -368,12 +254,6 @@ public class FishVoiceEngine {
         narrator.cancel();
         this.isPlaying = false;
         this.isLoading = false;
-        if (this.systemTts != null) {
-            try {
-                this.systemTts.stop();
-            } catch (Throwable ignored) {
-            }
-        }
         notifyState();
     }
 
@@ -388,7 +268,7 @@ public class FishVoiceEngine {
         }
         stopOtherInstances();
         this.isPlaying = true;
-        if (selectedVoice.neural() && narrator.resumeTrack()) {
+        if (narrator.resumeTrack()) {
             notifyState();
             return;
         }
@@ -403,12 +283,6 @@ public class FishVoiceEngine {
         this.currentIndex = 0;
         this.sentences = new String[0];
         this.sentenceParagraphIndices = new int[0];
-        if (this.systemTts != null) {
-            try {
-                this.systemTts.stop();
-            } catch (Throwable ignored) {
-            }
-        }
         notifyState();
     }
 
@@ -445,56 +319,26 @@ public class FishVoiceEngine {
     private void restart(boolean resume) {
         if (!isPlaying || currentIndex >= sentences.length) return;
         narrator.cancel();
-        if (systemTts != null && systemTtsReady) systemTts.stop();
         queue.start(currentIndex, resume);
         isLoading = true;
         notifyState();
-        long deadline = SystemClock.uptimeMillis() + 8000;
-        begin(queue.id(currentIndex), deadline);
-    }
-
-    private void begin(String id, long deadline) {
-        if (!isPlaying || !queue.accepts(id)) return;
-        String preferred = prefs.getString(KEY_VOICE_ID, "");
-        if (syncLockedVoiceFromPrefs().neural() && (systemTtsReady || preferred.isEmpty()
-                || preferred.startsWith("piper-") || SystemClock.uptimeMillis() >= deadline)) {
-            enqueue(currentIndex, true);
-            for (int i=1;i<=3;i++) enqueue(currentIndex+i,false);
-            return;
-        }
-        if (!systemTtsReady) {
-            if (SystemClock.uptimeMillis() > deadline) failPlayback("Moteur vocal indisponible.");
-            else mainHandler.postDelayed(() -> begin(id, deadline), 200);
-            return;
-        }
-        try {
-            Voice voice = syncLockedVoiceFromPrefs().voice;
-            if (voice == null || systemTts.setVoice(voice) != TextToSpeech.SUCCESS) {
-                failPlayback("Installez une voix française hors ligne dans les réglages de synthèse vocale Android.");
-                return;
-            }
-            systemTts.setPitch(1f);
-            systemTts.setSpeechRate(syncSpeedFromPrefs());
-            enqueue(currentIndex, true);
-            enqueue(currentIndex + 1, false);
-        } catch (RuntimeException failure) {
-            failPlayback("Vérifiez la voix et le moteur de lecture Android.");
-        }
+        syncLockedVoiceFromPrefs();
+        for (int i=0;i<=3;i++) enqueue(currentIndex+i);
     }
 
     void prepareNext(List<FishAccessibilityService.ScreenBlock> blocks) {
-        if (!selectedVoice.neural() || !isPlaying || blocks.isEmpty()) return;
+        if (!isPlaying || blocks.isEmpty()) return;
         List<String> first=blocks.get(0).sentences;
         if (first.isEmpty()) return;
-        String text=FrenchPronunciation.speak(SpokenText.clean(first.get(0)), "piper-siwis".equals(selectedVoice.id));
-        narrator.submit(selectedVoice.id.substring(6),text,speedMultiplier,first.size()==1 && blocks.size()>1,
+        String text=FrenchPronunciation.prepare(SpokenText.clean(first.get(0)), selectedVoice.pocket());
+        narrator.submit(selectedVoice.id,text,speedMultiplier,first.size()==1 && blocks.size()>1,
                 first.size()==1 && blocks.size()==1,null,null,null);
     }
 
     void discardPrepared() { narrator.discardWarm(); }
 
     private String spoken(int index) {
-        return FrenchPronunciation.speak(sentences[index],"piper-siwis".equals(selectedVoice.id));
+        return FrenchPronunciation.prepare(sentences[index],selectedVoice.pocket());
     }
 
     private void completed(String id) {
@@ -504,34 +348,22 @@ public class FishVoiceEngine {
         if (!isPlaying || !queue.accepts(id)) return;
         queue.advance();
         if (++currentIndex == sentences.length) { stopAndClear(); return; }
-        isLoading=selectedVoice.neural();
+        isLoading=true;
         notifyState();
-        enqueue(currentIndex + (selectedVoice.neural()?3:1), false);
+        enqueue(currentIndex + 3);
     }
 
-    private void enqueue(int index, boolean first) {
+    private void enqueue(int index) {
         if (!isPlaying || index >= sentences.length) return;
-        String text = spoken(index);
-        if (first && queue.offset() < text.length()) text = text.substring(queue.offset());
-        if (selectedVoice.neural()) {
-            String id = queue.id(index);
-            boolean last = index + 1 == sentences.length;
-            boolean paragraph = !last && sentenceParagraphIndices[index] != sentenceParagraphIndices[index + 1];
-            narrator.submit(selectedVoice.id.substring(6), text, speedMultiplier, paragraph, last, () -> {
-                if (isPlaying && queue.accepts(id)) { isLoading = false; notifyState(); }
-            }, () -> completed(id), () -> {
-                if (isPlaying && queue.id(index).equals(id) && index>=currentIndex)
-                    failPlayback("Voix intégrée indisponible. Vérifie le stockage ou choisis une voix Android.");
-            });
-            return;
-        }
-        try {
-            Bundle params = new Bundle();
-            params.putString("networkTts", "false");
-            if (systemTts.speak(text, first ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD,
-                    params, queue.id(index)) == TextToSpeech.SUCCESS) return;
-        } catch (RuntimeException ignored) {}
-        failPlayback("Le moteur vocal a refusé la lecture.");
+        String id = queue.id(index);
+        boolean last = index + 1 == sentences.length;
+        boolean paragraph = !last && sentenceParagraphIndices[index] != sentenceParagraphIndices[index + 1];
+        narrator.submit(selectedVoice.id, spoken(index), speedMultiplier, paragraph, last, () -> {
+            if (isPlaying && queue.accepts(id)) { isLoading = false; notifyState(); }
+        }, () -> completed(id), () -> {
+            if (isPlaying && queue.id(index).equals(id) && index>=currentIndex)
+                failPlayback("Synthèse indisponible. Vérifie l’espace libre ou essaie l’autre moteur.");
+        });
     }
 
     private void failPlayback(String message) {
@@ -551,20 +383,10 @@ public class FishVoiceEngine {
     }
 
     public void shutdown() {
-        closed = true;
-        catalogListener = null;
         stopAndClear();
-        mainHandler.removeCallbacksAndMessages(null);
         listener = null;
         sActiveInstances.remove(this);
         if (sActiveInstances.isEmpty()) LocalNarrator.close();
-        if (this.systemTts != null) {
-            try {
-                this.systemTts.shutdown();
-            } catch (Throwable ignored) {
-            }
-            this.systemTts = null;
-        }
     }
 }
 

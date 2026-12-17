@@ -62,12 +62,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (returnedFromTts) {
-            returnedFromTts = false;
-            voiceEngine.shutdown();
-            setupEngine();
-            FishOverlayService.refreshEngineIfIdle();
-        }
         if (selectedSection == 0) buildUi();
         else { renderVoices(); updatePlayback(); }
     }
@@ -134,7 +128,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout voiceList;
     private TextView sample, readButton, speedText;
-    private boolean returnedFromTts;
+
 
     private void buildUi() {
         if (quickTextEdit != null) draftText = quickTextEdit.getText().toString();
@@ -157,7 +151,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(28), dp(20), dp(24));
         scroll.addView(root);
-        TextView eyebrow = label(selectedSection == 0 ? "LECTURE HORS LIGNE" : "FISH READER", 12, palette.accent);
+        TextView eyebrow = label(selectedSection == 0 ? "SYNTHÈSE VOCALE HORS LIGNE" : "FISH READER", 12, palette.accent);
         eyebrow.setLetterSpacing(0.13f);
         eyebrow.setTypeface(Typeface.DEFAULT_BOLD);
         stack(root, eyebrow, 0);
@@ -212,12 +206,11 @@ public class MainActivity extends Activity {
             stack(speed, controls, 12);
             sample = action("Écouter un exemple", true, v -> {
                 if (voiceEngine.isPlaying()) voiceEngine.stopAndClear();
-                else voiceEngine.speakText("Ce matin, après la pluie, nous sommes sortis marcher. Le parc, encore humide, sentait bon. Tu viens avec nous ?");
+                else voiceEngine.speakText("Qu’est-ce qu’une agence tout inclus ? Une PME utilise ChatGPT pour améliorer son SEO. Le budget varie de 4 500 $ à 9 500 $.");
             });
             stack(speed, sample, 12);
             LinearLayout voices = card(root, "Français hors ligne");
-            stack(voices, label("Siwis, Miro et Tom sont intégrés. Compare-les aux voix Android avec le même extrait.", 15, palette.muted), 8);
-            stack(voices, action("Gérer les voix Android", false, v -> openSpeechSettings()), 12);
+            stack(voices, label("Choisis une voix de synthèse, puis écoute le même extrait. Le premier chargement peut prendre quelques secondes.", 15, palette.muted), 8);
             voiceList = new LinearLayout(this);
             voiceList.setOrientation(LinearLayout.VERTICAL);
             stack(voices, voiceList, 6);
@@ -302,7 +295,7 @@ public class MainActivity extends Activity {
             stack(options,modes,6);
             stack(options,hint,4);
             LinearLayout privacy = card(root, "Confidentialité");
-            stack(privacy, label("Fish Reader analyse l’écran sur cet appareil et utilise les voix intégrées ou celles d’Android. Aucun compte requis.", 15, palette.muted), 8);
+            stack(privacy, label("Fish Reader analyse l’écran sur cet appareil et utilise des voix de synthèse hors ligne. Aucun compte requis.", 15, palette.muted), 8);
             stack(privacy, action("Accès à l’écran", false, v -> openAccessibilitySettings()), 12);
             stack(root, label("Fish Reader  ·  " + BuildConfig.VERSION_NAME, 13, palette.muted), 20);
         }
@@ -339,35 +332,47 @@ public class MainActivity extends Activity {
         if (voiceList == null) return;
         voiceList.removeAllViews();
         java.util.List<FishVoiceEngine.VoiceSpec> list = voiceEngine.voices();
-        if (list.isEmpty()) stack(voiceList, label(voiceEngine.ready()
-                ? "Aucune voix française locale. Ajoute le français dans le moteur vocal Android."
-                : "Recherche des voix…", 15, palette.muted), 10);
-        for (FishVoiceEngine.VoiceSpec spec : list) {
-            boolean active = spec.id.equals(voiceEngine.getSelectedVoice().id);
-            TextView choice = action((active ? "✓  " : "") + spec.label + "\n" + (spec.neural() ? "Piper · intégrée" : spec.id), active, v -> {
-                voiceEngine.setSelectedVoiceById(spec.id);
-                renderVoices();
-            });
-            choice.setSelected(active);
-            stack(voiceList, choice, 8);
-            if (spec.id.equals("piper-miro")) {
-                TextView credit = label("Miro · TigreGotico Lda / OpenVoiceOS · Piper High INT8 via sherpa-onnx\nhttps://huggingface.co/OpenVoiceOS/pipertts_fr-FR_miro\nCC BY-NC-ND 4.0 · https://creativecommons.org/licenses/by-nc-nd/4.0/", 12, palette.muted);
-                android.text.util.Linkify.addLinks(credit, android.text.util.Linkify.WEB_URLS);
-                credit.setLinkTextColor(Color.parseColor(palette.accent));
-                stack(voiceList, credit, 6);
+        for (boolean pocket:new boolean[]{false,true}) {
+            TextView heading=label(pocket?"Pocket TTS":"Supertonic 3",19,palette.ink);
+            heading.setTypeface(Typeface.SERIF,Typeface.BOLD);
+            stack(voiceList,heading,16);
+            LinearLayout pair=null;
+            for (FishVoiceEngine.VoiceSpec spec:list) {
+                if (spec.pocket()!=pocket) continue;
+                if (pair==null || pair.getChildCount()==2) {
+                    pair=new LinearLayout(this);
+                    stack(voiceList,pair,8);
+                }
+                boolean active=spec.id.equals(voiceEngine.getSelectedVoice().id);
+                TextView choice=action((active?"✓  ":"")+spec.label,active,v -> {
+                    voiceEngine.setSelectedVoiceById(spec.id);
+                    renderVoices();
+                });
+                choice.setSelected(active);
+                cell(pair,choice);
             }
         }
+        stack(voiceList,action("Licences et conditions",false,v->showLicenses()),18);
     }
 
-    private void openSpeechSettings() {
-        returnedFromTts = true;
-        try { startActivity(new Intent("com.android.settings.TTS_SETTINGS")); }
-        catch (android.content.ActivityNotFoundException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+    private void showLicenses() {
+        StringBuilder text=new StringBuilder();
+        for (String file:new String[]{"notices.txt","openrail.txt","supertone-code.txt","kyutai.txt","apache.txt","ccby.txt"}) {
+            try (java.io.BufferedReader in=new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open(file),java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line=in.readLine())!=null) text.append(line).append('\n');
+                text.append("\n");
+            } catch (java.io.IOException e) {
+                text.append("Fichier indisponible ").append(file).append('\n');
+            }
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("Voix de synthèse")
+            .setMessage(text).setPositiveButton("Fermer",null).show();
     }
 
     private void setupEngine() {
         voiceEngine = new FishVoiceEngine(this);
-        voiceEngine.onCatalogChanged(this::renderVoices);
+
         voiceEngine.setListener(new FishVoiceEngine.PlaybackListener() {
             @Override public void onPlaybackError(String message) {
                 Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();

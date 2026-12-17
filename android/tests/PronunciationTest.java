@@ -18,7 +18,7 @@ public class PronunciationTest {
         expect("Une PME.","Une pé aime heu.");
         expect("P.M.E. et TPE", "pé aime heu. et té pé heu");
         expect("Les P M E et les PMEs", "Les pé aime heu et les pé aime heu");
-        expect("Chat GPT et GPT-4","tchate gé pé té et gé pé té-4");
+        expect("Chat GPT et GPT-4","tchate gé pé té et gé pé té-quatre");
         expect("ChatGPT, PME !","tchate gé pé té, pé aime heu !");
         expect("ChatGpt et chatgpt", "tchate gé pé té et tchate gé pé té");
         expect("Le chat dort. PMEplus, PM, TV, GPTs, équipement.", "Le chat dort. PMEplus, PM, TV, GPTs, équipement.");

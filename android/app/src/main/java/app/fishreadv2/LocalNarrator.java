@@ -52,32 +52,67 @@ final class LocalNarrator {
 
     LocalNarrator(Context context) { this.context = context; }
 
-    private static String voiceData(File root, String voice) {
-        return new File(root, voice+".shared").isFile() ? "siwis" : voice;
+    private static volatile LocalNarrator pocketOwner;
+    private float playbackSpeed=1f;
+
+    // Copy each verified asset once, only when its engine is selected.
+    private File install(boolean pocket) throws IOException {
+        File root=new File(context.getNoBackupFilesDir(),"voices-113");
+        if (!root.isDirectory() && !root.mkdirs()) throw new IOException();
+        String[] names=pocket ? new String[]{"model.safetensors","tokenizer.json","french.yaml",
+                "estelle.safetensors","paul.safetensors"} :
+                new String[]{"duration_predictor.int8.onnx","text_encoder.int8.onnx","vector_estimator.int8.onnx",
+                        "vocoder.int8.onnx","tts.json","unicode_indexer.bin","voice.bin"};
+        for (String name:names) {
+            File dest=new File(root,name);
+            if (dest.isFile()) continue;
+            File tmp=new File(root,name+".tmp");
+            try (java.io.InputStream in=context.getAssets().open("voices/"+name);
+                    FileOutputStream out=new FileOutputStream(tmp)) {
+                byte[] buf=new byte[131072];
+                int n;
+                while ((n=in.read(buf))!=-1) out.write(buf,0,n);
+            }
+            if (!tmp.renameTo(dest)) throw new IOException("Voice extraction failed");
+        }
+        return root;
     }
 
-    // Only WORK accesses the model and the extracted files.
-    private File install() throws IOException {
-        File root = new File(context.getNoBackupFilesDir(), "piper-v1");
-        File ready = new File(root, ".ready-miro-int8");
-        if (ready.exists()) return root;
-        byte[] buffer = new byte[65536];
-        try (ZipInputStream in = new ZipInputStream(context.getAssets().open("piper.zip"))) {
-            ZipEntry entry;
-            while ((entry = in.getNextEntry()) != null) {
-                File file = new File(root, entry.getName());
-                if (!file.getCanonicalPath().startsWith(root.getCanonicalPath()+File.separator))
-                    throw new IOException("Invalid path");
-                File parent = file.getParentFile();
-                if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) throw new IOException("No storage");
-                try (FileOutputStream out = new FileOutputStream(file)) {
-                    int n;
-                    while ((n = in.read(buffer)) != -1) out.write(buffer,0,n);
-                }
-            }
+    private GeneratedAudio synthesize(String voice,String text,long token) throws IOException {
+        boolean pocket=voice.startsWith("pocket-");
+        String engine=pocket?"pocket":"super";
+        if (!engine.equals(loaded)) releaseModel();
+        File dir=install(pocket);
+        if (token!=generation) throw new IOException("Cancelled");
+        String base=dir.getAbsolutePath()+"/";
+        if (pocket) {
+            loaded=engine;
+            pocketOwner=this;
+            try {
+                float[] pcm=Pocket.say(dir.getAbsolutePath(),voice.substring(7),text);
+                if (pcm==null) throw new IOException("Pocket synthesis failed");
+                return new GeneratedAudio(pcm,24000);
+            } finally { pocketOwner=null; }
         }
-        if (!ready.createNewFile()) throw new IOException("Incomplete installation");
-        return root;
+        if (model==null) {
+            OfflineTtsConfig config=new OfflineTtsConfig();
+            config.getModel().setNumThreads(3);
+            com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig st=config.getModel().getSupertonic();
+            st.setDurationPredictor(base+"duration_predictor.int8.onnx");
+            st.setTextEncoder(base+"text_encoder.int8.onnx");
+            st.setVectorEstimator(base+"vector_estimator.int8.onnx");
+            st.setVocoder(base+"vocoder.int8.onnx");
+            st.setTtsJson(base+"tts.json");
+            st.setUnicodeIndexer(base+"unicode_indexer.bin");
+            st.setVoiceStyle(base+"voice.bin");
+            model=new OfflineTts(null,config);
+            loaded=engine;
+        }
+        com.k2fsa.sherpa.onnx.GenerationConfig options=new com.k2fsa.sherpa.onnx.GenerationConfig();
+        options.setSid(Integer.parseInt(voice.substring(6)));
+        options.setNumSteps(6);
+        options.setExtra(java.util.Collections.singletonMap("lang","fr"));
+        return model.generateWithConfig(text,options);
     }
 
     void submit(String voice, String text, float speed, boolean paragraph, boolean lastSentence, Runnable start, Runnable done, Runnable error) {
@@ -87,27 +122,10 @@ final class LocalNarrator {
         WORK.execute(() -> {
             if (generation != token || (speculative && revision != warmRevision)) return;
             try {
-                if (model == null || !voice.equals(loaded)) {
-                    File dir = install();
-                    if (generation != token || (speculative && revision != warmRevision)) return;
-                    releaseModel();
-                    OfflineTtsConfig config = new OfflineTtsConfig();
-                    config.getModel().setNumThreads(3);
-                    if ("tom".equals(voice)) {
-                        config.getModel().getVits().setNoiseScaleW(.48f);
-                        config.setSilenceScale(.55f);
-                    }
-                    config.getModel().getVits().setModel(new File(dir, voice+".onnx").getPath());
-                    config.getModel().getVits().setTokens(new File(dir, voice+".txt").getPath());
-                    config.getModel().getVits().setDataDir(new File(dir, voiceData(dir, voice)+"/espeak-ng-data").getPath());
-                    model = new OfflineTts(null, config);
-                    loaded = voice;
-                }
-                if (generation != token || (speculative && revision != warmRevision)) return;
                 String key = voice+"/"+speed+"/"+paragraph+"/"+lastSentence+"/"+text;
                 GeneratedAudio audio = key.equals(warmKey) ? warm : null;
                 if (audio == null) {
-                    GeneratedAudio raw = model.generate(text, 0, FrenchProsody.rate(voice, text, speed));
+                    GeneratedAudio raw = synthesize(voice,text,token);
                     if (generation != token || (speculative && revision != warmRevision)) return;
                     if (raw.getSamples().length == 0) throw new IllegalStateException();
                     int hz = raw.getSampleRate();
@@ -119,6 +137,7 @@ final class LocalNarrator {
                 GeneratedAudio result=audio;
                 MAIN.post(() -> {
                     if (generation != token) return;
+                    playbackSpeed=speed;
                     append(result,start,done,error);
                 });
             } catch (RuntimeException | IOException | LinkageError failure) {
@@ -144,6 +163,8 @@ final class LocalNarrator {
                         .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
                                 .setSampleRate(hz).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                         .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(min, hz*4/5)).build();
+                if (playbackSpeed!=1f) track.setPlaybackParams(new android.media.PlaybackParams()
+                        .allowDefaults().setPitch(1f).setSpeed(playbackSpeed));
                 track.play();
             }
             if (audio.getSamples().length==0 || track.getSampleRate()!=hz) throw new IllegalStateException();
@@ -213,6 +234,7 @@ final class LocalNarrator {
 
     void cancel() {
         generation++;
+        if (pocketOwner==this) Pocket.cancel();
         MAIN.removeCallbacks(tick);
         clips.clear();
         written=lastHead=0;
@@ -225,6 +247,7 @@ final class LocalNarrator {
     }
 
     private static void releaseModel() {
+        if ("pocket".equals(loaded)) Pocket.clear();
         if (model != null) model.release();
         model = null;
         loaded = null;
