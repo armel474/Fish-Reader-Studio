@@ -5,3 +5,7 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Clés de signature Android (ne jamais publier)
+android/signing/
+*.jks
