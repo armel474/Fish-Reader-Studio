@@ -2,6 +2,7 @@ package app.fishreadv2;
 
 import android.animation.ValueAnimator;
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
@@ -129,6 +130,7 @@ public class FishOverlayService extends Service {
     private final Runnable panelCheck=this::checkPanel;
     private Runnable pendingScrollScan;
     private boolean destroyed;
+    private ScreenMedia screenMedia;
 
     @Override
     public void onCreate() {
@@ -137,6 +139,14 @@ public class FishOverlayService extends Service {
         ReaderMetrics.init(this);
         running = this;
         setupVoice();
+        screenMedia = new ScreenMedia(this, new ScreenMedia.Controls() {
+            // Headset and lock-screen commands act on the loaded reading only, never start a scan.
+            public void toggle() {
+                if (voiceEngine.getTotalSentences() > 0 || follow.waiting() || pausedBetweenPages) togglePlayback();
+            }
+            public void next() { if (voiceEngine.getTotalSentences() > 0) voiceEngine.nextSentence(); }
+            public void previous() { if (voiceEngine.getTotalSentences() > 0) voiceEngine.previousSentence(); }
+        });
         FishAccessibilityService.setScreenListener(this::onScreenChanged);
         startForegroundSafe();
         ensureOverlayAttached();
@@ -167,6 +177,10 @@ public class FishOverlayService extends Service {
 
             @Override
             public void onStateChanged(boolean isPlaying, boolean isLoading, int currentSentenceIndex, int totalSentences, String currentSentence, String activeVoiceLabel, float speedMultiplier, int activeParagraphIndex) {
+                if (screenMedia != null) {
+                    screenMedia.update(isPlaying || isLoading, totalSentences > 0, currentSentence, currentSentenceIndex, totalSentences);
+                    showMediaNotice(totalSentences > 0);
+                }
                 FishOverlayService.this.updateUiFromEngine(
                         isPlaying,
                         isLoading,
@@ -210,34 +224,44 @@ public class FishOverlayService extends Service {
         return null;
     }
 
+    private boolean mediaNotice;
+
+    private Notification overlayNotice(boolean media) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Vespr Vox — Bulle & Lecture d’écran",
+                NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription("Maintient la bulle discrète et la surbrillance directe actives");
+        if (nm != null) nm.createNotificationChannel(channel);
+        Intent openApp = new Intent(this, MainActivity.class);
+        openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, openApp, PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
+                .setContentTitle("Vespr Vox actif")
+                .setContentText(media ? "Lecture en cours : écouteurs et écran verrouillé disponibles"
+                        : "Touche la bulle pour lire la sélection ou choisir un mot")
+                .setSmallIcon(R.drawable.ic_vespr)
+                .setContentIntent(pi)
+                .setOngoing(true);
+        // Lock-screen and shade controls come from the media session on recent Android.
+        if (media && screenMedia != null)
+            builder.setStyle(new Notification.MediaStyle().setMediaSession(screenMedia.token()))
+                    .setVisibility(Notification.VISIBILITY_PUBLIC);
+        return builder.build();
+    }
+
     private void startForegroundSafe() {
         try {
-            Notification.Builder builder;
-            if (Build.VERSION.SDK_INT >= 26) {
-                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-                if (nm != null) {
-                    Class<?> channelClass = Class.forName("android.app.NotificationChannel");
-                    Object channel = channelClass.getConstructor(String.class, CharSequence.class, int.class)
-                            .newInstance(CHANNEL_ID, "Vespr Vox — Bulle & Lecture d’écran", 2);
-                    channelClass.getMethod("setDescription", String.class)
-                            .invoke(channel, "Maintient la bulle discrète et la surbrillance directe actives");
-                    nm.getClass().getMethod("createNotificationChannel", channelClass).invoke(nm, channel);
-                }
-                builder = Notification.Builder.class.getConstructor(Context.class, String.class)
-                        .newInstance(this, CHANNEL_ID);
-            } else {
-                builder = new Notification.Builder(this);
-            }
-            Intent openApp = new Intent(this, MainActivity.class);
-            openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            int piFlags = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
-            PendingIntent pi = PendingIntent.getActivity(this, 0, openApp, piFlags);
-            builder.setContentTitle("Vespr Vox actif")
-                    .setContentText("Touche la bulle pour lire la sélection ou choisir un mot")
-                    .setSmallIcon(R.drawable.ic_vespr)
-                    .setContentIntent(pi)
-                    .setOngoing(true);
-            startForeground(NOTIFICATION_ID, builder.build());
+            startForeground(NOTIFICATION_ID, overlayNotice(false));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void showMediaNotice(boolean media) {
+        if (media == mediaNotice || destroyed) return;
+        mediaNotice = media;
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.notify(NOTIFICATION_ID, overlayNotice(media));
         } catch (Throwable ignored) {
         }
     }
@@ -1780,6 +1804,7 @@ public class FishOverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        if (screenMedia != null) screenMedia.release(true);
         running = null;
         destroyed = true;
         if(timeout!=null) mainHandler.removeCallbacks(timeout);
