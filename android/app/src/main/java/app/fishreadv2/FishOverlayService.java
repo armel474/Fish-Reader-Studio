@@ -454,11 +454,19 @@ public class FishOverlayService extends Service {
                     detail.setText("");
                     detail.setVisibility(View.GONE);
                 } else {
-                    detail.setText(voiceEngine.diagnostic());
+                    detail.setText(voiceEngine.diagnostic()+"\n\n"+FishAccessibilityService.lastScanReport());
                     detail.scrollTo(0,0);
                     detail.setVisibility(View.VISIBLE);
                 }
                 positionFloatingWindow();
+            });
+            inspect.setOnLongClickListener(v -> {
+                // Paste this report in a test note: it shows exactly what was read and in which order.
+                android.content.ClipboardManager clip=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                if(clip!=null) clip.setPrimaryClip(android.content.ClipData.newPlainText("Rapport Vespr Vox",
+                        voiceEngine.diagnostic()+"\n\n"+FishAccessibilityService.lastScanReport()));
+                Toast.makeText(this,"Rapport de scan copié",Toast.LENGTH_SHORT).show();
+                return true;
             });
             LinearLayout tools=new LinearLayout(this);
             tools.addView(inspect);
@@ -1646,13 +1654,22 @@ public class FishOverlayService extends Service {
             getLocationOnScreen(origin);
             canvas.save();
             canvas.translate(-origin[0],-origin[1]);
-            paint.setColor(pick?0x665FC9CA:0x805FC9CA);
             for(int i=0;i<selection.words.size();i++){
                 if(pick){
                     if(hasRange()?i<first || i>last:i!=pressed)continue;
                 }else if(i<clipStart || clipEnd>=0 && i>clipEnd || selection.words.get(i).sentence!=activeSentence)continue;
                 SentenceMap.Box w=box(i);
+                if(pick){
+                    paint.setColor(0x665FC9CA);
+                    canvas.drawRoundRect(w.left,w.top,w.right,w.bottom,dp(3),dp(3),paint);
+                    continue;
+                }
+                // While reading, keep the letters at full contrast: a faint tint and a
+                // solid bar under the line, never an opaque block over the text.
+                paint.setColor(0x285FC9CA);
                 canvas.drawRoundRect(w.left,w.top,w.right,w.bottom,dp(3),dp(3),paint);
+                paint.setColor(0xFF0E8A8C);
+                canvas.drawRoundRect(w.left,w.bottom,w.right+dp(4),w.bottom+dp(3),dp(2),dp(2),paint);
             }
             if(pick && hasRange()){handle(canvas,true);handle(canvas,false);}
             canvas.restore();

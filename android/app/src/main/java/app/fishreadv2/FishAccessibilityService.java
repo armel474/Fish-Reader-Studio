@@ -44,6 +44,10 @@ public class FishAccessibilityService extends AccessibilityService {
         public final Rect bounds;
         public final List<String> sentences;
         boolean measured;
+        /** Words of OCR lines already covered by this native block, hence removed from OCR. */
+        int seenWords;
+        /** N native, O OCR, G grid, M merged from both. Shown in the scan report. */
+        char source='N';
         final List<SentenceMap.Box> cells=new ArrayList<>();
         final List<SentenceMap.Box> words = new ArrayList<>();
 
@@ -461,6 +465,7 @@ public class FishAccessibilityService extends AccessibilityService {
                     Rect bounds = new Rect(a);
                     bounds.union(b);
                     ScreenBlock merged = new ScreenBlock(combined,bounds,SpeechText.split(combined));
+                    merged.source = previous.source==block.source ? previous.source : 'M';
                     merged.words.addAll(previous.words);
                     merged.words.addAll(block.words);
                     result.set(index,merged);
@@ -488,6 +493,7 @@ public class FishAccessibilityService extends AccessibilityService {
         for (ReadingGrid.Row row:rows) {
             ScreenBlock data=new ScreenBlock(row.text,new Rect(row.left,row.top,row.right,row.bottom),
                     java.util.Collections.singletonList(row.text));
+            data.source='G';
             data.cells.addAll(row.cells);
             blocks.add(data);
         }
@@ -514,11 +520,29 @@ public class FishAccessibilityService extends AccessibilityService {
         }
     }
 
+    private static volatile String lastScan="Aucun scan.";
+
+    /** Blocks of the last scan, in reading order: source, top edge and opening words. */
+    static String lastScanReport(){ return lastScan; }
+
+    private static String report(List<ScreenBlock> blocks){
+        StringBuilder out=new StringBuilder("Scan : "+blocks.size()+" blocs (N natif, O OCR, M mixte, G grille)");
+        for(int i=0;i<blocks.size() && i<40;i++){
+            ScreenBlock b=blocks.get(i);
+            String text=b.text.replaceAll("\\s+"," ").trim();
+            if(text.length()>70) text=text.substring(0,70)+"…";
+            out.append('\n').append(i+1).append(' ').append(b.source).append(" y").append(b.bounds.top)
+                    .append(' ').append(b.sentences.size()).append("ph ").append(text);
+        }
+        return out.toString();
+    }
+
     public void captureScreen(boolean picking,CaptureCallback target) {
         long start=ReaderMetrics.now();
         captureContent(picking,new CaptureCallback(){
             public void onCaptured(List<ScreenBlock> blocks){
                 ReaderMetrics.record(ReaderMetrics.Event.SCAN,ReaderMetrics.now()-start);
+                lastScan=report(blocks);
                 target.onCaptured(blocks);
             }
             public void onFailure(String error){
@@ -612,8 +636,9 @@ public class FishAccessibilityService extends AccessibilityService {
                     }
                     if(included) continue;
                     if(echoes.isEmpty()){ visual.add(nativeBlock); continue; }
-                    // A container holding far more than what is visible stays out.
-                    if(ScreenPolicy.words(nativeBlock.text)>2*echoed+30) continue;
+                    // A container holding far more than what is visible stays out, but only
+                    // when OCR kept none of its lines: owned lines are no longer in visual.
+                    if(ScreenPolicy.hiddenContainer(ScreenPolicy.words(nativeBlock.text),echoed,nativeBlock.seenWords)) continue;
                     visual.removeAll(echoes);
                     visual.add(nativeBlock);
                 }

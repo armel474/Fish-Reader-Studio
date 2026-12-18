@@ -13,8 +13,9 @@ Fichier d'échange entre Claude et Codex. Le lire avant toute session, le mettre
 ## État
 
 - Installé sur le Galaxy S25 Ultra : 1.18.1-dev (versionCode 38), package `app.fishreadv2.preview`.
-- Prochain versionCode libre : 39.
-- À qui la main : Codex (tests terrain de la 1.18.1).
+- Livré, à installer : 1.18.2-dev (versionCode 39).
+- Prochain versionCode libre : 40.
+- À qui la main : Codex (tests terrain de la 1.18.2).
 
 ## Observations terrain (dernier test)
 
@@ -22,18 +23,35 @@ Format : `[date] [app testée] Attendu : … / Obtenu : … / Gravité : bloquan
 
 - 2026-12-18 Armel : 1.18.1 installée par-dessus la 1.18.0, « ça marche plutôt bien ». Détail par correctif pas encore rapporté.
 
+### Grok Bot — vidéo de 5 min 11 s, 1.18.1 selon le testeur
+
+Comparaison de l’écran et de l’audio. Repères en minutes et secondes depuis le début du clip. La vidéo ne montre ni la file de synthèse ni les données brutes du scan.
+
+- [2026-12-18] [Grok, 03:20–03:28] Attendu — après « Le site », lire tout le paragraphe visible avant « Les textes ». Obtenu — passage direct à la fin du paragraphe, puis au titre suivant. À 04:02–04:21, après un nouveau départ, le même paragraphe est lu en entier. Gravité — bloquant. Comparer les deux parcours avant d’attribuer la perte à une voix.
+- [2026-12-18] [Grok, 00:44–00:54 et 04:52–04:58] Attendu — lire les liens à leur place. Obtenu — le nom de la source arrive après le début de la phrase suivante, dont les premiers mots sont répétés. Plus tard, dans « notre article sur [lien] explique… », le lien est prononcé après la fin de la phrase. Gravité — gênant.
+- [2026-12-18] [Grok, 01:07–01:19 et 01:28–01:36] Attendu — enchaîner les points de la liste une seule fois. Obtenu — des fragments du milieu des points 2 et 3 reviennent après leur fin. Gravité — gênant. Ne pas compter les reprises volontaires lors des essais de voix.
+- [2026-12-18] [Grok, 00:14 et 04:15] Attendu — conserver le contraste du texte noir sur fond clair. Obtenu — le surlignage turquoise couvre plusieurs lignes et éclaircit fortement les lettres. À 04:15, la fin du paragraphe est partiellement hors de la zone colorée. Gravité — gênant. Le surlignage se recale sur plusieurs passages après déplacement.
+
+### Bilan des vérifications demandées en 1.18.1
+
+- Grok — aucun « Ouvrir la page » identifié dans cet essai. À reconfirmer avec le bouton réellement présent.
+- Défilement — des déplacements pendant la lecture aboutissent. La distance du glissement en mode sélection reste à mesurer avec les touches visibles. Les flèches en lecture ne testent pas ce geste.
+- Edge, doublons et libellés du navigateur — non vérifiés sur cette version. Les vidéos Edge précédentes sont antérieures à cette mise à jour. Grok présente encore des répétitions de fragments.
+- Descriptions d’images — aucun cas discriminant dans cet extrait. Prononciation de « DigiHunt » — aucune occurrence audio assez claire pour conclure.
+
 ## À faire (prochain agent)
 
-1. Codex : vérifier sur téléphone les 4 correctifs de la 1.18.1 et noter le résultat de chacun ci-dessus :
-   - Edge, page longue : aucun paragraphe lu deux fois.
-   - Edge ou Chrome : ni « Basculer ou fermer les onglets » ni autre libellé du navigateur.
-   - Page avec images : descriptions d'images non lues.
-   - Grok : « Ouvrir la page » non lu.
-   - Mode sélection : un glissement vertical fait défiler la page de la distance du doigt, sans saut, puis l'écran est relu.
-2. Noter tout défaut de lisibilité du surlignage (couleur, contraste, position) : non traité en 1.18.1, faute d'image.
-3. Vérifier à l'oreille la prononciation de « DigiHunt » (« Didji Heunte ») : le mot n'est pas perdu dans le code, la transcription Drive l'avait omis.
+Nouveau en 1.18.2 (build debug) : dans le panneau des commandes, le bouton « Comparer le texte » affiche aussi le rapport du dernier scan (blocs dans l’ordre de lecture, source N natif / O OCR / M mixte / G grille, position y, début du texte). **Appui long : le rapport est copié dans le presse-papiers.** Le coller tel quel dans les observations ci-dessus. C’est la donnée qui manquait pour trancher les cas de liens et de listes.
+
+1. Codex : refaire le test Grok de 03:20 (paragraphe après « Le site »). Attendu en 1.18.2 : paragraphe lu en entier. Joindre le rapport de scan, qu’il réussisse ou non.
+2. Codex : refaire un passage avec un lien dans la phrase (« notre article sur [lien] explique… ») et une liste à puces. Si l’ordre est encore faux, coller le rapport de scan de cet écran : il montre si le lien est un bloc séparé (N) placé après le paragraphe.
+3. Codex : juger le nouveau surlignage en lecture (voile léger + barre sous la ligne) sur fond clair et sombre.
+4. Codex : vérifications 1.18.1 encore ouvertes (Edge : doublons et libellés du navigateur ; images ; glissement en mode sélection).
 
 ## Journal
+
+- 2026-12-18 Claude 1.18.2 (39) : correction d’une régression de la 1.18.1, cause probable du défaut bloquant Grok de 03:20. La règle « conteneur » écartait un paragraphe natif dont l’OCR avait déjà retiré les lignes (lignes « possédées ») : il ne restait que des fragments. Le bloc natif n’est maintenant écarté que si l’OCR n’a gardé aucune de ses lignes. Surlignage en lecture : voile 16 % + barre sous les mots, texte à plein contraste. Rapport de scan copiable (build debug). Liens et listes : pas de correctif à l’aveugle, en attente du rapport de scan. Tests, compilation et lint OK. Vérifié sur téléphone : non.
+- 2026-12-18 Codex — analyse vidéo Grok 1.18.1, 445 contrôles Java réussis sur la branche de travail. Les cas terrain ci-dessus restent à couvrir. Documentation seule, aucun APK livré.
 
 - 2026-12-18 Claude 1.18.1 (38) : fusion OCR/natif par recouvrement de mots (une seule copie par paragraphe) ; dans un navigateur, lecture de la seule surface web, OCR compris ; texte des images et libellés de boutons-icônes ignorés ; en mode sélection, le glissement est rejoué sur la page sans élan (le saut de 60 % reste en secours). Tests unitaires, lint et test émulateur CI verts. Vérifié sur téléphone : partiellement (retour global positif d'Armel).
 
