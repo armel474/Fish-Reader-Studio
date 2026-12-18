@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$DEVICE_TEST_DIR"
+test "$(adb shell getprop ro.kernel.qemu | tr -d "\r")" = 1
 logs(){ adb logcat -d -s VesprDevice:I VesprFixture:I AndroidRuntime:E; }
 trap 'logs; adb shell dumpsys window windows | grep -E "mCurrentFocus|mFrame=" | tail -20 || true' EXIT
 await_log(){

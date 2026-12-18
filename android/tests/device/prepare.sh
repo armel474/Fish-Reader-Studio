@@ -33,6 +33,8 @@ edit(j/'FishOverlayService.java','if(follow.waiting()) isPlaying=true;', 'androi
 edit(j/'FishOverlayService.java','activeSentence=local;', 'activeSentence=local; android.util.Log.i("VesprDevice","located "+local);')
 edit(j/'FishOverlayService.java','        refreshAdvance();\n    }\n\n    private void failedPage', '        refreshAdvance(); android.util.Log.i("VesprDevice","settled playing="+voiceEngine.isPlaying());\n    }\n\n    private void failedPage')
 PY
+export FISH_DEBUG_KEY="$dest/ephemeral.keystore"
+keytool -genkeypair -keystore "$FISH_DEBUG_KEY" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Disposable Android tests"
 sh gradlew assembleDebug --no-daemon
 tools="$ANDROID_HOME/build-tools/34.0.0"
 jar="$ANDROID_HOME/platforms/android-34/android.jar"
@@ -42,4 +44,4 @@ javac -source 8 -target 8 -cp "$jar" -d classes "$OLDPWD/tests/device/Article.ja
 "$tools/aapt2" link -I "$jar" --manifest "$OLDPWD/tests/device/AndroidManifest.xml" -o fixture.apk
 zip -q fixture.apk classes.dex
 "$tools/zipalign" -f 4 fixture.apk aligned.apk
-"$tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out article.apk aligned.apk
+"$tools/apksigner" sign --ks "$FISH_DEBUG_KEY" --ks-pass pass:android --out article.apk aligned.apk

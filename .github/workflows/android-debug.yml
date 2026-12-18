@@ -108,6 +108,6 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          target: default
+          target: google_apis
           disable-animations: true
           script: bash android/tests/device/run.sh
