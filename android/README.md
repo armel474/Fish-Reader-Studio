@@ -1,4 +1,4 @@
-# Vespr Vox Android — 1.17.1-dev
+# Vespr Vox Android — 1.18.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Vespr Vox utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -14,7 +14,7 @@ L’application garde le texte extrait dans son stockage privé hors sauvegarde.
 
 Dans Réglages, Taille de la bulle ajuste le bouton au repos de 28 à 56 dp. La valeur par défaut est 40 dp. La zone tactile garde au moins 48 dp. La pilule affiche les ondes pendant la lecture et le bouton de reprise en pause.
 
-- Sans document chargé, toucher la bulle lance un scan et propose les blocs.
+- Sans document chargé, sélectionner du texte dans l’application puis toucher la bulle. Si Android fournit une sélection visible et unique, seule cette sélection est lue. Sinon le sélecteur de mots s’ouvre.
 - Pendant la lecture, toucher le logo animé pour suspendre la voix. Toucher ▶
   pour reprendre. Les voix installées gardent la position audio si la voix,
   la vitesse et la phrase restent inchangées. Le chevron ouvre les commandes.
@@ -128,9 +128,9 @@ La compilation récupère les sources de Kyutai épinglées dans pocket/build.sh
 
 Vérifier sur téléphone le basculement entre les moteurs à 1× et 1,25×, la première lecture après installation en mode avion, les montants et les sigles, la pause en cours de chargement et les gestes de défilement. Les tests de bureau ne mesurent ni la consommation ni la latence sur Android.
 
-## Navigation 1.10.0
+## Navigation 1.18.0
 
-Toucher la phrase directement dans le scan. Le surlignage suit la voix.
+Toucher un mot pour lire à partir de celui-ci. Maintenir un mot, glisser ou déplacer les deux poignées pour délimiter un passage. Lire la sélection s’arrête à sa fin. La croix annule le passage. Une zone vide permet de déplacer les commandes de haut en bas.
 Pendant la lecture, les gestes restent disponibles pour l’application dessous.
 Pour changer de point de départ, ouvrir les commandes puis toucher les lignes de texte.
 Après un défilement, relancer le scan si nécessaire.
@@ -140,9 +140,7 @@ Reprendre propose la dernière phrase interrompue sur le même écran pendant
 Les empreintes restent en mémoire dans le service. Tout lire et le toucher
 direct restent prioritaires. Vérifier deux phrases sur une même ligne, un
 retour à la ligne, une interruption en troisième phrase et un autre document.
-Les positions sont estimées si les mots de l’OCR ne correspondent pas au texte.
-Sur Android 11 ou ultérieur, les paragraphes de plusieurs phrases peuvent
-déclencher une reconnaissance locale complémentaire lors du scan.
+Android fournit les positions des caractères quand elles sont disponibles. Sur Android 11 et plus, la reconnaissance locale complète les écrans incomplets. Une zone sans positions fiables ne déclenche aucune lecture au toucher. Utiliser Tout lire, le menu Android de sélection ou le partage.
 
 L’ouverture du volet système doit préserver le texte déjà chargé et sa lecture.
 Les captures en attente sont annulées. Vérifier sur One UI que le volet de

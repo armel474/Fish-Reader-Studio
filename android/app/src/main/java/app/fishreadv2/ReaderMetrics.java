@@ -7,6 +7,8 @@ import java.util.ArrayDeque;
 /** Opt-in, bounded, process-local. Only fixed labels and integer measurements. */
 final class ReaderMetrics {
     enum Event {
+        SELECTION("Sélection Android"), CHARACTERS("Coordonnées Android"), OCR("Analyse visuelle"),
+        WORD("Lecture depuis un mot"), RANGE("Lecture de la sélection"),
         NATIVE("Texte Android disponible avant le résultat OCR"),
         SCAN("Scan (ms)"), MOVE("Déplacement (px)"), UNKNOWN("Déplacement indéterminé"),
         STATIONARY("Page immobile"), SWIPE("Glissement de secours"),

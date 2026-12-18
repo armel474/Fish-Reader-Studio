@@ -181,7 +181,7 @@ public class MainActivity extends Activity {
             boolean access = isAccessibilityServiceEnabled();
             LinearLayout first = card(root, "Lire à l’écran");
             stack(first, label(overlay && access
-                    ? "Touche une phrase pour démarrer. Touche les ondes pour faire pause, puis le triangle pour reprendre. Le chevron ouvre les commandes."
+                    ? "Sélectionne du texte dans une application et touche la bulle pour le lire. Sinon, après le scan, touche un mot pour commencer ou maintiens-le pour ajuster un passage. Touche les ondes pour faire pause."
                     : "Deux autorisations permettent d’afficher la bulle et de repérer le texte à ta demande.", 16, palette.muted), 8);
             if (!overlay) stack(first, action("Autoriser la bulle", true, v -> requestOverlayPermission()), 14);
             if (!access) stack(first, action("Activer l’accessibilité", overlay, v -> openAccessibilitySettings()), 10);
@@ -578,7 +578,6 @@ public class MainActivity extends Activity {
             }
         }
         if (!TextUtils.isEmpty(incomingText)) {
-            FishAccessibilityService.setLastCopiedOrSelectedText(incomingText);
             if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) {
                 Intent svc = new Intent(this, FishOverlayService.class);
                 svc.setAction(FishOverlayService.ACTION_SPEAK_TEXT);

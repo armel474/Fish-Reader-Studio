@@ -14,7 +14,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
-import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -89,6 +88,7 @@ public class FishOverlayService extends Service {
     private int currentUiState = UI_STATE_IDLE_CIRCLE;
     private List<FishAccessibilityService.ScreenBlock> currentBlocks = new ArrayList<>();
     private int activeParagraphIndex = -1;
+    private int sentenceBase;
     private int activeSentence = -1;
     private final SentenceMap.Bookmark bookmark = new SentenceMap.Bookmark();
     private final List<String> sentenceKeys = new ArrayList<>();
@@ -233,7 +233,7 @@ public class FishOverlayService extends Service {
             int piFlags = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
             PendingIntent pi = PendingIntent.getActivity(this, 0, openApp, piFlags);
             builder.setContentTitle("Vespr Vox actif")
-                    .setContentText("Touchez la bulle pour scanner l’écran et choisir une phrase")
+                    .setContentText("Touche la bulle pour lire la sélection ou choisir un mot")
                     .setSmallIcon(R.drawable.ic_vespr)
                     .setContentIntent(pi)
                     .setOngoing(true);
@@ -391,7 +391,7 @@ public class FishOverlayService extends Service {
         panel.addView(header);
 
         LinearLayout transport = new LinearLayout(this);
-        transport.addView(iconButton(R.drawable.ic_text, "Choisir une autre phrase", this::showParagraphSelection));
+        transport.addView(iconButton(R.drawable.ic_text, "Choisir un passage", this::showParagraphSelection));
         transport.addView(iconButton(R.drawable.ic_previous, "Phrase précédente", () -> voiceEngine.previousSentence()));
         playPauseConfigBtn = iconButton(R.drawable.ic_play, "Lire", this::togglePlayback);
         playPauseConfigBtn.setColorFilter(getColor(R.color.ic_launcher_background));
@@ -435,7 +435,7 @@ public class FishOverlayService extends Service {
         panel.addView(options);
         LinearLayout actions = new LinearLayout(this);
         actions.addView(compactButton(R.drawable.ic_scan, "Scanner", "Scanner un nouveau document", () -> beginScreenScan()));
-        actions.addView(compactButton(R.drawable.ic_clipboard, "Texte copié", "Lire le texte copié", this::readCopiedOrSelectedTextWithFocus));
+        actions.addView(compactButton(R.drawable.ic_clipboard, "Texte copié", "Lire le texte copié", this::readClipboardWithFocus));
         panel.addView(actions);
         LinearLayout finish = new LinearLayout(this);
         finish.addView(compactButton(R.drawable.ic_stop, "Terminer la session", "Terminer la session", this::endSession));
@@ -639,6 +639,7 @@ public class FishOverlayService extends Service {
     private void refreshAdvance(){
         boolean playing=voiceEngine!=null && voiceEngine.isPlaying() && currentUiState==UI_STATE_VERTICAL_PILL;
         boolean show=!destroyed && !systemSurface && !scanSession.isPending()
+                && !(currentUiState==UI_STATE_SCAN_SELECT && screenCanvasView!=null && screenCanvasView.hasRange())
                 && readingSession.hasScreenSource() && !sourcePackage.isEmpty()
                 && (currentUiState==UI_STATE_VERTICAL_PILL || currentUiState==UI_STATE_SCAN_SELECT && (screenCanvasAttached || follow.pending()))
                 && getSharedPreferences("fish_reader_prefs",MODE_PRIVATE).getBoolean("show_arrows",true)
@@ -717,6 +718,7 @@ public class FishOverlayService extends Service {
     }
 
     private void resetRun(){
+        sentenceBase=0;
         terminalPage=movedPage=pausedBetweenPages=false;
         realign=false;
         pageWaitStart=0;
@@ -817,7 +819,7 @@ public class FishOverlayService extends Service {
             FishAccessibilityService svc=FishAccessibilityService.getInstance();
             if(!sameWindow(svc)){ failedPage(token); return; }
             refreshAdvance();
-            svc.captureScreen(new FishAccessibilityService.CaptureCallback(){
+            svc.captureScreen(currentUiState==UI_STATE_SCAN_SELECT,new FishAccessibilityService.CaptureCallback(){
                 public void onFailure(String message){failedPage(token);}
                 public void onCaptured(List<FishAccessibilityService.ScreenBlock> blocks){
                     if(!follow.current(token) || systemSurface) return;
@@ -959,7 +961,15 @@ public class FishOverlayService extends Service {
             showScanFailure("Ouvrez le document à lire dans une autre application avant de scanner.");
             return;
         }
+        String selected=svc.selectedNow(expectedScope);
         stopReadingAndResetToCircle();
+        if(!SpokenText.clean(selected).trim().isEmpty()){
+            ReaderMetrics.record(ReaderMetrics.Event.SELECTION);
+            readingSession.load("");
+            switchUiState(UI_STATE_VERTICAL_PILL);
+            voiceEngine.speakText(selected);
+            return;
+        }
         sourcePackage = svc.getForegroundPackage();
         final String expectedPackage = sourcePackage;
         final long token = scanSession.begin();
@@ -970,7 +980,7 @@ public class FishOverlayService extends Service {
         mainHandler.postDelayed(() -> {
             if (destroyed || !scanSession.isCurrent(token)) return;
             if (svc.systemPanelVisible()) { suspendCaptureForPanel(); return; }
-            svc.captureScreen(new FishAccessibilityService.CaptureCallback() {
+            svc.captureScreen(currentUiState==UI_STATE_SCAN_SELECT,new FishAccessibilityService.CaptureCallback() {
                 @Override
                 public void onCaptured(List<FishAccessibilityService.ScreenBlock> blocks) {
                     mainHandler.post(() -> {
@@ -1090,7 +1100,11 @@ public class FishOverlayService extends Service {
         }
         if(!scrolled || !foreground.equals(packageName) || sourcePackage.isEmpty()) return;
         if(follow.pending()){ schedulePage(); return; }
-        if(currentUiState==UI_STATE_SCAN_SELECT || !readingSession.hasScreenSource()) return;
+        if(!readingSession.hasScreenSource()) return;
+        if(currentUiState==UI_STATE_SCAN_SELECT){
+            if(screenCanvasAttached && readingSession.matches(scope))schedulePage();
+            return;
+        }
         if(voiceEngine.getTotalSentences()>0 && readingSession.matches(scope)) schedulePage();
     }
 
@@ -1127,6 +1141,7 @@ public class FishOverlayService extends Service {
 
     private void convertCanvasToPassThroughHighlight() {
         if (this.screenCanvasAttached && this.screenCanvasView != null && this.screenCanvasParams != null) {
+            this.screenCanvasView.menu.setVisibility(View.GONE);
             this.screenCanvasParams.alpha = 0.6f;
             this.screenCanvasParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -1183,7 +1198,6 @@ public class FishOverlayService extends Service {
 
     private void endSession() {
         bookmark.clear();
-        FishAccessibilityService.forgetSession();
         stopReadingAndResetToCircle();
     }
 
@@ -1213,7 +1227,7 @@ public class FishOverlayService extends Service {
         switchUiState(UI_STATE_IDLE_CIRCLE);
     }
 
-    private void readCopiedOrSelectedTextWithFocus() {
+    private void readClipboardWithFocus() {
         stopReadingAndResetToCircle();
         final long token = scanSession.begin();
         if (this.rootContainer != null && this.floatingParams != null) {
@@ -1238,11 +1252,7 @@ public class FishOverlayService extends Service {
                     } catch (Throwable ignored) {
                     }
                 }
-                if (TextUtils.isEmpty(text)) {
-                    text = FishAccessibilityService.getLastCopiedOrSelectedText();
-                }
                 if (!TextUtils.isEmpty(text)) {
-                    FishAccessibilityService.setLastCopiedOrSelectedText(text);
                     readingSession.load("");
                     FishOverlayService.this.currentBlocks.clear();
                     sentenceKeys.clear();
@@ -1280,7 +1290,7 @@ public class FishOverlayService extends Service {
 
     private void updatePosition(int sentIdx,boolean isPlaying){
             int local=realign?Viewport.locate(visibleKeys,voiceEngine.phraseAt(sentIdx),
-                    voiceEngine.phraseAt(sentIdx-1),voiceEngine.phraseAt(sentIdx+1)):sentIdx;
+                    voiceEngine.phraseAt(sentIdx-1),voiceEngine.phraseAt(sentIdx+1)):sentIdx+sentenceBase;
             activeParagraphIndex=activeSentence=-1;
             if(local>=0 && local<sentenceKeys.size()){
                 activeSentence=local;
@@ -1436,337 +1446,266 @@ public class FishOverlayService extends Service {
     }
 
     private class ScreenCanvasOverlayView extends FrameLayout {
-        private int pressedBlock = -1;
-        private float gestureStartX;
-        private final List<SentenceMap> maps = new ArrayList<>();
-        private int resumeAt = -1, preview = -1;
-        private final RectF resumeBtn = new RectF();
-        private float gestureStartY;
-        private boolean swiped;
-        private boolean toolbarBelow;
-        private final Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint lettering = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF bannerRect = new RectF();
-        private final RectF readAllBtnRect = new RectF();
-        private final RectF closeScanBtnRect = new RectF();
-        private final RectF frame = new RectF();
-        private final int[] origin = new int[2];
-        private final float density = getResources().getDisplayMetrics().density;
-        private final List<RectF> frames = new ArrayList<>();
-        private final boolean dark;
-        private android.graphics.Shader shine;
+        private final WordSelection selection=new WordSelection();
+        private final int[] origin=new int[2];
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final LinearLayout menu;
+        private final TextView play,resume,close;
+        private final int resumeAt;
+        private int first=-1,last=-1,anchor=-1,pressed=-1;
+        private int clipStart=0,clipEnd=-1;
+        private int x0,y0,shiftX,shiftY;
+        private boolean moved,dragging,below=true;
+        private final Runnable hold=()->{
+            if(pressed<0 || moved || !picking())return;
+            anchor=first=last=pressed;
+            dragging=true;
+            updateMenu();
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            refreshAdvance();
+            invalidate();
+        };
 
-        ScreenCanvasOverlayView(Context context) {
+        ScreenCanvasOverlayView(Context context){
             super(context);
             setWillNotDraw(false);
-            resumeAt = bookmark.find(scanScope,sentenceKeys,android.os.SystemClock.elapsedRealtime());
-            for (FishAccessibilityService.ScreenBlock block : currentBlocks) {
-                if(!block.cells.isEmpty()){
-                    SentenceMap row=new SentenceMap();
-                    row.rows.add(block.cells);
-                    maps.add(row);
-                    continue;
-                }
-                SentenceMap map = SentenceMap.align(block.sentences,block.words);
-                maps.add(map != null ? map : estimate(block));
-            }
-            dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-            lettering.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            lettering.setTextAlign(Paint.Align.CENTER);
-            edge.setStyle(Paint.Style.STROKE);
-            edge.setStrokeCap(Paint.Cap.ROUND);
+            resumeAt=bookmark.find(scanScope,sentenceKeys,android.os.SystemClock.elapsedRealtime());
+            for(FishAccessibilityService.ScreenBlock b:currentBlocks) selection.add(b.sentences,b.words);
+            menu=new LinearLayout(context);
+            GradientDrawable bg=new GradientDrawable();
+            bg.setColor(0xFA1F5759);
+            bg.setCornerRadius(dp(25));
+            bg.setStroke(dp(1),0xAAF5F3EB);
+            menu.setBackground(bg);
+            menu.setElevation(dp(4));
+            resume=button("Reprendre","Reprendre à la phrase interrompue",this::resumeSentence);
+            play=button("Tout lire","Tout lire",()->{
+                if(!validSource())return;
+                if(hasRange())playWords(first,last);
+                else startReadingFromParagraph(0);
+            });
+            close=button("×","Fermer",()->{
+                if(hasRange()){clearRange();return;}
+                if(voiceEngine.getTotalSentences()==0)stopReadingAndResetToCircle();
+                else {readingSession.pause(); detachScreenCanvasOverlay(); collapseCommands();}
+            });
+            close.setTextSize(23);
+            addView(menu,new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT,dp(48)));
+            updateMenu();
         }
 
-        // Accessibility often exposes only the enclosing paragraph. Estimate the
-        // visual wrap from measured character widths when word alignment fails.
-        private SentenceMap estimate(FishAccessibilityService.ScreenBlock b) {
-            Rect r = b.bounds;
-            SentenceMap result = new SentenceMap();
-            if (b.sentences.size() == 1) {
-                result.rows.add(java.util.Collections.singletonList(
-                    new SentenceMap.Box(b.text,r.left,r.top,r.right,r.bottom)));
-                return result;
-            }
-            android.text.TextPaint paint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
-            String text = android.text.TextUtils.join(" ",b.sentences);
-            float low = 5*density, high = 45*density;
-            android.text.StaticLayout layout = null;
-            for (int step=0;step<9;step++) {
-                float size = (low+high)/2;
-                paint.setTextSize(size);
-                layout = android.text.StaticLayout.Builder.obtain(text,0,text.length(),paint,Math.max(1,r.width()))
-                        .setIncludePad(false).build();
-                if (layout.getHeight()>r.height()) high=size; else low=size;
-            }
-            int offset=0;
-            for (String phrase : b.sentences) {
-                List<SentenceMap.Box> rows = new ArrayList<>();
-                result.rows.add(rows);
-                int end=offset+phrase.length();
-                int first=layout.getLineForOffset(offset), last=layout.getLineForOffset(end-1);
-                for(int line=first;line<=last;line++) {
-                    int left=line==first ? Math.round(layout.getPrimaryHorizontal(offset)) : 0;
-                    int right=line==last && end<layout.getLineEnd(line)
-                            ? Math.round(layout.getPrimaryHorizontal(end)) : Math.round(layout.getLineRight(line));
-                    rows.add(new SentenceMap.Box("",r.left+left,r.top+line*r.height()/layout.getLineCount(),
-                            r.left+right,r.top+(line+1)*r.height()/layout.getLineCount()));
-                }
-                offset=end+1;
-            }
-            return result;
+        private TextView button(String label,String description,Runnable action){
+            TextView v=new TextView(getContext());
+            v.setText(label);
+            v.setTextSize(14);
+            v.setTextColor(0xFFF5F3EB);
+            v.setTypeface(Typeface.DEFAULT_BOLD);
+            v.setGravity(Gravity.CENTER);
+            v.setMinWidth(dp(48));
+            v.setPadding(dp(12),0,dp(12),0);
+            v.setContentDescription(description);
+            v.setOnClickListener(ignore->{if(picking())action.run();});
+            menu.addView(v,new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT,LayoutParams.MATCH_PARENT));
+            return v;
         }
 
-        private void layoutFrames() {
+        private boolean picking(){
+            return screenCanvasView==this && currentUiState==UI_STATE_SCAN_SELECT && !systemSurface;
+        }
+
+        private boolean validSource(){
+            FishAccessibilityService svc=FishAccessibilityService.getInstance();
+            if(picking() && svc!=null && !svc.systemPanelVisible() && sourcePackage.equals(svc.getForegroundPackage())
+                    && (scanScope.isEmpty() || sameWindow(svc)))return true;
+            stopReadingAndResetToCircle();
+            Toast.makeText(getContext(),"Le document a changé. Relance le scan.",Toast.LENGTH_SHORT).show();
+            return false;
+        }
+
+        boolean hasRange(){return first>=0;}
+
+        private void clearRange(){
+            first=last=anchor=pressed=-1;
+            dragging=false;
+            refreshAdvance();
+            updateMenu();
+            invalidate();
+        }
+
+        private void resumeSentence(){
+            if(!validSource())return;
+            int at=resumeAt;
+            for(int i=0;at>=0 && i<currentBlocks.size();i++){
+                int count=currentBlocks.get(i).sentences.size();
+                if(at<count){readingSession.chooseStart();playBlocksFromSentence(i,at);return;}
+                at-=count;
+            }
+        }
+
+        private void playWords(int start,int end){
+            List<FishAccessibilityService.ScreenBlock> audio=new ArrayList<>();
+            int flat=0;
+            for(FishAccessibilityService.ScreenBlock b:currentBlocks){
+                List<String> parts=new ArrayList<>();
+                for(int i=0;i<b.sentences.size();i++){
+                    String piece=selection.part(flat++,start,end);
+                    if(!piece.isEmpty())parts.add(piece);
+                }
+                if(!parts.isEmpty())audio.add(new FishAccessibilityService.ScreenBlock(TextUtils.join(" ",parts),b.bounds,parts));
+            }
+            if(audio.isEmpty())return;
+            readingSession.chooseStart();
+            resetRun();
+            sentenceBase=selection.words.get(start).sentence;
+            clipStart=start;
+            clipEnd=end;
+            indexScan(scanScope);
+            if(end>=0)terminalPage=true;
+            else limitPage(audio,0,0);
+            pageText.addAll(flatten(audio));
+            follow.start(signature(flatten(currentBlocks)));
+            ReaderMetrics.record(end>=0?ReaderMetrics.Event.RANGE:ReaderMetrics.Event.WORD);
+            convertCanvasToPassThroughHighlight();
+            switchUiState(UI_STATE_VERTICAL_PILL);
+            voiceEngine.speakBlocksFromParagraph(audio,0,0);
+        }
+
+        private void updateMenu(){
+            menu.setVisibility(currentUiState==UI_STATE_SCAN_SELECT && !dragging?VISIBLE:GONE);
+            resume.setVisibility(!hasRange() && resumeAt>=0?VISIBLE:GONE);
+            String label=hasRange()?"▶  Lire la sélection":"Tout lire";
+            play.setText(label);
+            play.setContentDescription(label);
+            close.setContentDescription(hasRange()?"Annuler la sélection":"Fermer");
+            requestLayout();
+        }
+
+        @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+            super.onLayout(changed,l,t,r,b);
             getLocationOnScreen(origin);
-            frames.clear();
-            for (FishAccessibilityService.ScreenBlock block : currentBlocks) {
-                RectF r = new RectF(block.bounds);
-                SentenceMap map=maps.get(frames.size());
-                if(!block.words.isEmpty() || !block.cells.isEmpty()){
-                    RectF ink=new RectF();
-                    for(List<SentenceMap.Box> row:map.rows)
-                        for(SentenceMap.Box box:row) ink.union(box.left,box.top,box.right,box.bottom);
-                    if(!ink.isEmpty()) r.set(ink);
-                }
-                r.offset(-origin[0], -origin[1]);
-                r.inset(-dp(3), 0);
-                r.left = Math.max(dp(2), r.left);
-                r.right = Math.min(getWidth()-dp(2), r.right);
-                frames.add(r);
+            int top=dp(32),bottom=Math.max(top,getHeight()-dp(38)-menu.getMeasuredHeight());
+            int y=below?bottom:top;
+            if(hasRange()){
+                int above=box(first).top-origin[1]-dp(32)-menu.getMeasuredHeight();
+                int under=box(last).bottom-origin[1]+dp(32);
+                y=above>=top?above:under<=bottom?under:y;
             }
-            // Draw a shared contour for overlapping regions, retaining separate hit targets.
-            for(int i=0;i<frames.size();i++){
-                RectF r=frames.get(i);
-                if(r.isEmpty())continue;
-                for(int k=i+1;k<frames.size();k++){
-                    RectF other=frames.get(k);
-                    if(other.isEmpty() || !RectF.intersects(r,other)) continue;
-                    float overlap=Math.min(r.bottom,other.bottom)-Math.max(r.top,other.top);
-                    if(overlap<dp(5) && r.top<other.top){
-                        float mid=(r.bottom+other.top)/2;
-                        r.bottom=mid-density;
-                        other.top=mid+density;
-                    }else{
-                        r.union(other);
-                        other.setEmpty();
-                    }
-                }
-            }
-            // Share the gap between neighbours, leaving a sliver of clear paper.
-            for (RectF r : frames) {
-                if(r.isEmpty()) continue;
-                float above = dp(2), below = dp(2);
-                for (RectF other : frames) {
-                    if (other.isEmpty() || other == r || other.left >= r.right || other.right <= r.left) continue;
-                    if (other.bottom <= r.top) above = Math.min(above,(r.top-other.bottom)/2f-density);
-                    if (other.top >= r.bottom) below = Math.min(below,(other.top-r.bottom)/2f-density);
-                }
-                r.top -= above;
-                r.bottom += below;
-            }
+            menu.setX(Math.max(0,(getWidth()-menu.getMeasuredWidth())/2f));
+            menu.setY(y);
         }
 
-        private void drawGlass(Canvas c, RectF rect, boolean focus) {
-            if (rect.isEmpty() || rect.bottom < 0 || rect.top > getHeight()) return;
-            float radius = Math.min(dp(9), rect.height() * .32f);
-            glass.setColor(focus ? 0x302DC9AD : 0x0C52B9AC);
-            c.drawRoundRect(rect,radius,radius,glass);
-            edge.setStrokeWidth(Math.max(1f,density * (focus ? 1.05f : .65f)));
-            edge.setColor(focus ? 0xD4229E92 : dark ? 0x887BC7BF : 0x69327F79);
-            c.drawRoundRect(rect,radius,radius,edge);
-            frame.set(rect);
-            frame.inset(density,density);
-            edge.setStrokeWidth(Math.max(1f,density*.5f));
-            edge.setColor(0x56FFFFFF);
-            if (!frame.isEmpty()) c.drawRoundRect(frame,radius,radius,edge);
-            if (focus) {
-                edge.setStrokeWidth(dp(3));
-                edge.setColor(0xFF229E92);
-                float x = Math.max(density*2,rect.left-dp(3));
-                c.drawLine(x,rect.top+radius,x,rect.bottom-radius,edge);
-            }
+        private SentenceMap.Box box(int i){return selection.words.get(i).box;}
+        private int hx(boolean start){return start?box(first).left:box(last).right;}
+        private int hy(boolean start){return start?box(first).top-dp(8):box(last).bottom+dp(8);}
+        private void handle(Canvas canvas,boolean start){
+            int x=hx(start),y=hy(start);
+            paint.setColor(0xFF1F5759);
+            paint.setStrokeWidth(dp(2));
+            canvas.drawLine(x,y,x,start?box(first).bottom:box(last).top,paint);
+            paint.setColor(0xFFF5F3EB);
+            canvas.drawCircle(x,y,dp(9),paint);
+            paint.setColor(0xFF1F5759);
+            canvas.drawCircle(x,y,dp(7),paint);
         }
 
-        private void drawBar(Canvas c) {
-            int w = getWidth();
-            int barWidth = Math.min(w - dp(20), dp(342));
-            android.view.WindowInsets insets = getRootWindowInsets();
-            float top = Math.max(dp(10), (insets == null ? dp(30) : insets.getSystemWindowInsetTop()) + dp(8));
-            float bottom = getHeight() - (insets == null ? dp(34) : insets.getSystemWindowInsetBottom()) - dp(8);
-            // Leave the browser title clear. Prefer a free strip between text blocks.
-            float y=toolbarBelow?bottom-dp(52):Math.min(bottom-dp(52),top+dp(54));
-            if(!toolbarBelow) for(float slot=y;slot<=bottom-dp(52);slot+=dp(4)){
-                boolean free=true;
-                for(RectF r:frames) if(!r.isEmpty() && r.bottom>slot && r.top<slot+dp(52)){free=false;break;}
-                if(free){ y=slot; break; }
-            }
-            bannerRect.set((w-barWidth)/2f,y,(w+barWidth)/2f,y+dp(52));
-            if (shine == null) shine = new android.graphics.LinearGradient(0,0,0,dp(52),
-                    0xFF395053,0xFF183034,android.graphics.Shader.TileMode.CLAMP);
-            c.save();
-            c.translate(0,y);
-            frame.set(bannerRect);
-            frame.offset(0,-y);
-            glass.setShader(shine);
-            c.drawRoundRect(frame,dp(26),dp(26),glass);
-            glass.setShader(null);
-            edge.setColor(0x88FFFFFF);
-            edge.setStrokeWidth(Math.max(1f,density*.75f));
-            c.drawRoundRect(frame,dp(26),dp(26),edge);
-            c.restore();
-            float cy = bannerRect.centerY();
-            closeScanBtnRect.set(bannerRect.right-dp(48),y,bannerRect.right,y+dp(52));
-            readAllBtnRect.set(closeScanBtnRect.left-dp(92),y,closeScanBtnRect.left,y+dp(52));
-            frame.set(readAllBtnRect);
-            frame.inset(dp(1),dp(7));
-            glass.setColor(0xFFF5F3EB);
-            c.drawRoundRect(frame,dp(19),dp(19),glass);
-            lettering.setColor(0xFF1F5759);
-            lettering.setTextSize(dp(13));
-            float baseline = cy-(lettering.ascent()+lettering.descent())/2;
-            c.drawText("Tout lire",readAllBtnRect.centerX(),baseline,lettering);
-            lettering.setColor(Color.WHITE);
-            float space = readAllBtnRect.left-bannerRect.left;
-            String title = resumeAt >= 0 ? "Reprendre" : "Touche une phrase";
-            if (lettering.measureText(title)+dp(8)>space) title = resumeAt>=0 ? "Reprendre" : "Sélection";
-            resumeBtn.setEmpty();
-            if (resumeAt>=0) resumeBtn.set(bannerRect.left,y,readAllBtnRect.left,y+dp(30));
-            if (space > lettering.measureText(title)) {
-                c.drawText(title,bannerRect.left+space/2,baseline-dp(7),lettering);
-                lettering.setTextSize(dp(10));
-                lettering.setColor(0xFFF5F3EB);
-                String tip = "Ici pour déplacer la barre";
-                if (lettering.measureText(tip) > space-dp(8)) tip = "";
-                c.drawText(tip,bannerRect.left+space/2,baseline+dp(9),lettering);
-            }
-            float x = closeScanBtnRect.centerX();
-            edge.setStrokeWidth(1.6f*density);
-            edge.setColor(0xFFFFFFFF);
-            c.drawLine(x-dp(5),cy-dp(5),x+dp(5),cy+dp(5),edge);
-            c.drawLine(x-dp(5),cy+dp(5),x+dp(5),cy-dp(5),edge);
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
+        @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
-            if (frames.size() != currentBlocks.size()) layoutFrames();
-            if (currentUiState == UI_STATE_SCAN_SELECT) {
-                for (RectF rect : frames) drawGlass(canvas,rect,false);
-                highlight(canvas,preview>=0 ? preview : resumeAt);
-                drawBar(canvas);
-            } else if (currentUiState == UI_STATE_VERTICAL_PILL && activeParagraphIndex >= 0
-                    && activeParagraphIndex < frames.size()) {
-                highlight(canvas,activeSentence);
+            boolean pick=currentUiState==UI_STATE_SCAN_SELECT;
+            getLocationOnScreen(origin);
+            canvas.save();
+            canvas.translate(-origin[0],-origin[1]);
+            paint.setColor(pick?0x665FC9CA:0x805FC9CA);
+            for(int i=0;i<selection.words.size();i++){
+                if(pick){
+                    if(hasRange()?i<first || i>last:i!=pressed)continue;
+                }else if(i<clipStart || clipEnd>=0 && i>clipEnd || selection.words.get(i).sentence!=activeSentence)continue;
+                SentenceMap.Box w=box(i);
+                canvas.drawRoundRect(w.left,w.top,w.right,w.bottom,dp(3),dp(3),paint);
             }
+            if(pick && hasRange()){handle(canvas,true);handle(canvas,false);}
+            canvas.restore();
         }
 
-        private int hitBlock(MotionEvent event) {
-            if (bannerRect.contains(event.getX(),event.getY())) return -1;
-            int hit = -1;
-            long smallest = Long.MAX_VALUE;
-            for (int i = 0; i < currentBlocks.size(); i++) {
-                Rect bounds = currentBlocks.get(i).bounds;
-                long area = (long)bounds.width()*bounds.height();
-                if (area < smallest && bounds.contains((int)event.getRawX(), (int)event.getRawY())) {
-                    hit = i;
-                    smallest = area;
-                }
-            }
-            return hit;
-        }
-
-        private void highlight(Canvas canvas,int flat) {
-            if(flat<0) return;
-            for(SentenceMap map:maps) {
-                if(flat>=map.rows.size()) { flat-=map.rows.size(); continue; }
-                glass.setColor(dark ? 0x6259E7CA : 0x4636CEB2);
-                edge.setColor(dark ? 0xEE74FFDF : 0xDA128375);
-                edge.setStrokeWidth(Math.max(1,density));
-                for(SentenceMap.Box box:map.rows.get(flat)) {
-                    frame.set(box.left-origin[0],box.top-origin[1],box.right-origin[0],box.bottom-origin[1]);
-                    canvas.drawRoundRect(frame,dp(4),dp(4),glass);
-                    canvas.drawLine(frame.left,frame.bottom,frame.right,frame.bottom,edge);
-                }
-                return;
-            }
-        }
-
-        private int sentenceAt(MotionEvent event) {
-            int block=hitBlock(event);
-            if(block<0 || block>=maps.size()) return -1;
-            int local=maps.get(block).hit((int)event.getRawX(),(int)event.getRawY(),dp(5));
-            if(local<0) return -1;
-            for(int i=0;i<block;i++) local+=maps.get(i).rows.size();
-            return local;
-        }
-
-        private void choose(int flat) {
-            if(flat<0) return;
-            for(int i=0;i<maps.size();i++) {
-                int count=maps.get(i).rows.size();
-                if(flat<count) {
-                    readingSession.chooseStart();
-                    playBlocksFromSentence(i,flat);
-                    return;
-                }
-                flat-=count;
-            }
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            if (FishOverlayService.this.currentUiState != UI_STATE_SCAN_SELECT) {
-                return false;
-            }
-            int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_CANCEL) { preview=-1; invalidate(); return true; }
-            if (action == MotionEvent.ACTION_DOWN) {
-                gestureStartY = event.getRawY();
-                gestureStartX = event.getRawX();
-                swiped = false;
-                pressedBlock = hitBlock(event);
-                preview=sentenceAt(event); invalidate();
-                return true;
-            }
-            if(action==MotionEvent.ACTION_MOVE) { preview=sentenceAt(event); invalidate(); }
-            if (event.getActionMasked() == MotionEvent.ACTION_MOVE && !swiped
-                    && Math.abs(event.getRawY() - gestureStartY) > dp(36)) {
-                swiped = true;
-                navigate(event.getRawY() < gestureStartY);
-                return true;
-            }
-            if (event.getActionMasked() != MotionEvent.ACTION_UP || swiped) return true;
-            float x = event.getX();
-            float y = event.getY();
-
-            preview=-1; invalidate();
-            if (Math.abs(event.getRawX()-gestureStartX)>dp(14)) return true;
-            if (resumeBtn.contains(x,y)) { choose(resumeAt); return true; }
-            if (this.closeScanBtnRect.contains(x, y)) {
-                readingSession.pause();
-                detachScreenCanvasOverlay();
-                collapseCommands();
-                return true;
-            }
-            if (this.readAllBtnRect.contains(x, y)) {
-                FishOverlayService.this.startReadingFromParagraph(0);
-                return true;
-            }
-
-            if (bannerRect.contains(x,y)) {
-                toolbarBelow = !toolbarBelow;
-                invalidate();
-                return true;
-            }
-
-            int selected = hitBlock(event);
-            if (selected != pressedBlock) return true;
-            if (selected >= 0) {
-                choose(sentenceAt(event));
-            }
-            // Tapping blank space must never choose an arbitrary nearby paragraph.
+        private boolean grabHandle(int x,int y){
+            if(!hasRange())return false;
+            double a=Math.hypot(x-hx(true),y-hy(true)),b=Math.hypot(x-hx(false),y-hy(false));
+            if(Math.min(a,b)>dp(23))return false;
+            boolean start=a<b;
+            anchor=start?last:first;
+            SentenceMap.Box w=box(start?first:last);
+            shiftX=(start?w.left+1:w.right-1)-x;
+            shiftY=(w.top+w.bottom)/2-y;
+            dragging=true;
+            updateMenu();
             return true;
+        }
+
+        @Override protected void onDetachedFromWindow(){
+            removeCallbacks(hold);
+            super.onDetachedFromWindow();
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e){
+            if(!picking())return false;
+            int x=(int)e.getRawX(),y=(int)e.getRawY();
+            switch(e.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:
+                    x0=x;y0=y;
+                    shiftX=shiftY=0;
+                    moved=dragging=false;
+                    if(grabHandle(x,y))return true;
+                    pressed=selection.hit(x,y,dp(4));
+                    if(pressed>=0)postDelayed(hold,android.view.ViewConfiguration.getLongPressTimeout());
+                    invalidate();
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if(dragging){
+                        int at=selection.hit(x+shiftX,y+shiftY,dp(20));
+                        if(at>=0){
+                            first=Math.min(anchor,at);
+                            last=Math.max(anchor,at);
+                            invalidate();
+                        }
+                    }else if(Math.hypot(x-x0,y-y0)>dp(10)){
+                        removeCallbacks(hold);
+                        pressed=-1;
+                        moved=true;
+                        invalidate();
+                        if(!hasRange() && Math.abs(y-y0)>dp(36)){
+                            navigate(y<y0);
+                            moved=true;
+                        }
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    removeCallbacks(hold);
+                    int at=pressed;
+                    pressed=-1;
+                    if(dragging){dragging=false;updateMenu();}
+                    else if(!moved){
+                        if(hasRange())clearRange();
+                        else if(at>=0 && at==selection.hit(x,y,dp(5))){
+                            if(validSource())playWords(at,-1);
+                        }else{
+                            below=!below;
+                            requestLayout();
+                            if(selection.words.isEmpty())Toast.makeText(getContext(),
+                                "Utilise Tout lire ou sélectionne le texte dans l’application puis touche la bulle.",Toast.LENGTH_LONG).show();
+                        }
+                    }
+                    invalidate();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    removeCallbacks(hold);
+                    pressed=-1;
+                    moved=true;
+                    dragging=false;
+                    updateMenu();
+                    invalidate();
+                    return true;
+                default:return true;
+            }
         }
     }
 

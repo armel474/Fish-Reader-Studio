@@ -32,6 +32,25 @@ edit(j/'FishOverlayService.java','currentUiState = state;', 'currentUiState = st
 edit(j/'FishOverlayService.java','if(follow.waiting()) isPlaying=true;', 'android.util.Log.i("VesprDevice","audio "+isPlaying+" count "+totalSents); if(follow.waiting()) isPlaying=true;')
 edit(j/'FishOverlayService.java','activeSentence=local;', 'activeSentence=local; android.util.Log.i("VesprDevice","located "+local);')
 edit(j/'FishOverlayService.java','        refreshAdvance();\n    }\n\n    private void failedPage', '        refreshAdvance(); android.util.Log.i("VesprDevice","settled playing="+voiceEngine.isPlaying());\n    }\n\n    private void failedPage')
+# Coordinates and queue probes only in the disposable emulator copy.
+point='            menu.setY(y);'
+edit(j/'FishOverlayService.java',point,point+"""
+            if(picking()) {
+                for(WordSelection.Word word:selection.words){
+                    if(!selection.text.get(word.sentence).contains("Paragraphe 5 du document"))continue;
+                    SentenceMap.Box w=word.box;
+                    if(w.text.equals("document"))android.util.Log.i("VesprDevice","TARGET "+(w.left+w.right)/2+" "+(w.top+w.bottom)/2);
+                    if(w.text.startsWith("lecture"))android.util.Log.i("VesprDevice","END "+(w.left+w.right)/2+" "+(w.top+w.bottom)/2);
+                }
+                if(hasRange() && !dragging){
+                    android.util.Log.i("VesprDevice","HANDLE "+hx(false)+" "+hy(false));
+                    android.util.Log.i("VesprDevice","READ "+(int)(origin[0]+menu.getX()+play.getWidth()/2)+" "+(origin[1]+y+menu.getHeight()/2));
+                }
+            }""")
+point="this.currentIndex = Math.max(0, Math.min(startSentenceIdx, this.sentences.length - 1));"
+edit(j/'FishVoiceEngine.java',point,point+' android.util.Log.i("VesprDevice","queue "+sentences.length+" ["+currentText()+"]");')
+point="String selected=svc.selectedNow(expectedScope);"
+edit(j/'FishOverlayService.java',point,point+' android.util.Log.i("VesprDevice","selection ["+selected+"]");')
 PY
 export FISH_DEBUG_KEY="$dest/ephemeral.keystore"
 keytool -genkeypair -keystore "$FISH_DEBUG_KEY" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Disposable Android tests"

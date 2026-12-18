@@ -30,9 +30,6 @@ public class FishAccessibilityService extends AccessibilityService {
     }
     private ScreenOcrScanner ocrScanner;
     private String lastForegroundPackage = "";
-    private static volatile String lastCapturedScreenText = "";
-    private static volatile String lastCopiedOrSelectedText = "";
-    private static volatile List<ScreenBlock> lastCapturedBlocks = new ArrayList<>();
     private static final Pattern SOCIAL_HEADER_PREFIX_PATTERN = Pattern.compile(
             "^(?:.{1,55}?\\b(?:Suivre|Follow|Sponsorisé|Suggested for you)\\b.{0,45}?(?:Public|Amis|Friends|\\b\\d+\\s*(?:h|min|j|sem|m|s|d)\\b)[\\s·•:\\-–—]*)+",
             Pattern.CASE_INSENSITIVE
@@ -46,6 +43,7 @@ public class FishAccessibilityService extends AccessibilityService {
         public final String text;
         public final Rect bounds;
         public final List<String> sentences;
+        boolean measured;
         final List<SentenceMap.Box> cells=new ArrayList<>();
         final List<SentenceMap.Box> words = new ArrayList<>();
 
@@ -64,35 +62,10 @@ public class FishAccessibilityService extends AccessibilityService {
         return instance;
     }
 
-    public static String getLastCapturedScreenText() {
-        return lastCapturedScreenText;
-    }
-
-    static void forgetSession() {
-        lastCapturedScreenText="";
-        lastCopiedOrSelectedText="";
-        lastCapturedBlocks=new ArrayList<>();
-    }
-
-    public static String getLastCopiedOrSelectedText() {
-        return lastCopiedOrSelectedText;
-    }
-
-    public static void setLastCopiedOrSelectedText(String text) {
-        if (text != null && text.trim().length() >= 2) {
-            lastCopiedOrSelectedText = text.trim();
-        }
-    }
-
-    public static List<ScreenBlock> getLastCapturedBlocks() {
-        return new ArrayList<>(lastCapturedBlocks);
-    }
-
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
-        ocrScanner = new ScreenOcrScanner(this);
     }
 
     boolean systemPanelVisible() {
@@ -136,87 +109,56 @@ public class FishAccessibilityService extends AccessibilityService {
                 || eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED)) {
             screenListener.onScreenChanged(pkg, eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED);
         }
-        if (getPackageName().equals(pkg)) return;
-        if (eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
-                || eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
-                || eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
-            extractSelectedOrCopiedFromEvent(event);
+    }
+
+    // Never reuse a past selection, an entire long-pressed node or the clipboard.
+    String selectedNow(String scope) {
+        if(scope.isEmpty() || systemPanelVisible() || !scope.equals(getDocumentScope())) return "";
+        AccessibilityNodeInfo root=findApplicationRoot();
+        if(root==null)return "";
+        try{
+            if(!scope.startsWith(root.getPackageName()+"|"+root.getWindowId()+"|"))return "";
+            List<String> found=new ArrayList<>();
+            selectedIn(root,root.getWindowId(),found,new int[]{650});
+            if(found.size()==1 && !systemPanelVisible() && scope.equals(getDocumentScope()))
+                return found.get(0);
+        } catch(RuntimeException stale){return "";}
+        finally{root.recycle();}
+        return "";
+    }
+
+    private void selectedIn(AccessibilityNodeInfo node,int window,List<String> found,int[] budget){
+        if(--budget[0]<0 || node.getWindowId()!=window || node.isPassword() || found.size()>1)return;
+        if(node.isVisibleToUser()){
+            String selected=WordSelection.nativeRange(node.getText(),node.getTextSelectionStart(),node.getTextSelectionEnd());
+            if(!selected.isEmpty() && !found.contains(selected)) found.add(selected);
         }
-        AccessibilityNodeInfo root = null;
-        try {
-            root = getRootInActiveWindow();
-            if (root != null) {
-                CharSequence rootPkg = root.getPackageName();
-                if (rootPkg != null && (ReaderNavigation.systemPanel(rootPkg.toString()) || BuildConfig.APPLICATION_ID.equals(rootPkg.toString()))) {
-                    return;
-                }
-                checkSelectionInTree(root);
-            }
-        } catch (Throwable ignored) {
-        } finally {
-            if (root != null) {
-                try {
-                    root.recycle();
-                } catch (Throwable ignored) {
-                }
-            }
+        for(int i=0;i<node.getChildCount() && budget[0]>0 && found.size()<2;i++){
+            AccessibilityNodeInfo child=node.getChild(i);
+            if(child!=null)try{selectedIn(child,window,found,budget);}finally{child.recycle();}
         }
     }
 
-    private void extractSelectedOrCopiedFromEvent(AccessibilityEvent event) {
-        try {
-            AccessibilityNodeInfo source = event.getSource();
-            if (source != null) {
-                if(source.isPassword()){ source.recycle(); return; }
-                CharSequence text = source.getText();
-                if (text != null && text.length() > 1) {
-                    int selStart = source.getTextSelectionStart();
-                    int selEnd = source.getTextSelectionEnd();
-                    if (selStart >= 0 && selEnd > selStart && selEnd <= text.length()) {
-                        String selected = text.subSequence(selStart, selEnd).toString().trim();
-                        if (selected.length() >= 2 && !isUiNoiseBlock(selected)) {
-                            lastCopiedOrSelectedText = selected;
-                        }
-                    } else if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) {
-                        String cleaned = cleanSocialHeaderPrefix(text.toString());
-                        if (cleaned.length() >= 8 && !isUiNoiseBlock(cleaned)) {
-                            lastCopiedOrSelectedText = cleaned;
-                        }
-                    }
-                }
-                source.recycle();
+    private void measureWords(AccessibilityNodeInfo node,String raw,RawNodeBlock block){
+        if(raw.isEmpty() || raw.length()>4096) return;
+        String key=AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY;
+        try{
+            if(!node.getAvailableExtraData().contains(key))return;
+            android.os.Bundle args=new android.os.Bundle();
+            args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX,0);
+            args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH,raw.length());
+            if(!node.refreshWithExtraData(key,args) || !TextUtils.equals(raw,node.getText()))return;
+            android.os.Parcelable[] data=node.getExtras().getParcelableArray(key);
+            if(data==null || data.length!=raw.length())return;
+            List<SentenceMap.Box> chars=new ArrayList<>();
+            for(android.os.Parcelable item:data){
+                Rect bounds=new Rect();
+                if(item instanceof android.graphics.RectF)((android.graphics.RectF)item).roundOut(bounds);
+                chars.add(bounds.intersect(block.bounds)?
+                        new SentenceMap.Box("",bounds.left,bounds.top,bounds.right,bounds.bottom):null);
             }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private void checkSelectionInTree(AccessibilityNodeInfo node) {
-        if (node == null) {
-            return;
-        }
-        try {
-            if(node.isPassword()) return;
-            CharSequence text = node.getText();
-            if (text != null && text.length() > 1) {
-                int selStart = node.getTextSelectionStart();
-                int selEnd = node.getTextSelectionEnd();
-                if (selStart >= 0 && selEnd > selStart && selEnd <= text.length()) {
-                    String selected = text.subSequence(selStart, selEnd).toString().trim();
-                    if (selected.length() >= 2 && !isUiNoiseBlock(selected)) {
-                        lastCopiedOrSelectedText = selected;
-                    }
-                }
-            }
-            int childCount = node.getChildCount();
-            for (int i = 0; i < childCount; i++) {
-                AccessibilityNodeInfo child = node.getChild(i);
-                if (child != null) {
-                    checkSelectionInTree(child);
-                    child.recycle();
-                }
-            }
-        } catch (Throwable ignored) {
-        }
+            WordSelection.fromCharacters(raw,chars,block.words);
+        } catch(RuntimeException unsupported){block.words.clear();}
     }
 
     @Override
@@ -266,33 +208,7 @@ public class FishAccessibilityService extends AccessibilityService {
                 }
             }
         }
-        {
-            lastCapturedBlocks = new ArrayList<>(blocks);
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < blocks.size(); i++) {
-                if (i > 0) {
-                    sb.append("\n\n");
-                }
-                sb.append(blocks.get(i).text);
-            }
-            lastCapturedScreenText = sb.toString();
-        }
         return blocks;
-    }
-
-    public String captureCurrentScreenTextNow() {
-        List<ScreenBlock> blocks = captureStructuredScreenBlocks();
-        if (blocks.isEmpty()) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < blocks.size(); i++) {
-            if (i > 0) {
-                sb.append("\n\n");
-            }
-            sb.append(blocks.get(i).text);
-        }
-        return sb.toString();
     }
 
     private AccessibilityNodeInfo findApplicationRoot() {
@@ -559,9 +475,9 @@ public class FishAccessibilityService extends AccessibilityService {
         }
     }
 
-    public void captureScreen(CaptureCallback target) {
+    public void captureScreen(boolean picking,CaptureCallback target) {
         long start=ReaderMetrics.now();
-        captureContent(new CaptureCallback(){
+        captureContent(picking,new CaptureCallback(){
             public void onCaptured(List<ScreenBlock> blocks){
                 ReaderMetrics.record(ReaderMetrics.Event.SCAN,ReaderMetrics.now()-start);
                 target.onCaptured(blocks);
@@ -573,7 +489,7 @@ public class FishAccessibilityService extends AccessibilityService {
         });
     }
 
-    private void captureContent(CaptureCallback callback) {
+    private void captureContent(boolean picking,CaptureCallback callback) {
         if (systemPanelVisible() || ReaderNavigation.systemPanel(getForegroundPackage())) {
             callback.onFailure("Ferme le volet système avant de scanner.");
             return;
@@ -587,7 +503,7 @@ public class FishAccessibilityService extends AccessibilityService {
         List<ScreenBlock> precise=new ArrayList<>();
         for(ScreenBlock block:blocks){
             // A document-sized node may include many pages of invisible text.
-            if(block.bounds.height()<=dm.heightPixels/3) precise.add(block);
+            if(!block.words.isEmpty() || block.bounds.height()<=dm.heightPixels/3) precise.add(block);
         }
         List<ScreenBlock> nativeBlocks=reflow(precise,dm.density);
         if(android.os.Build.VERSION.SDK_INT<30 && !nativeBlocks.isEmpty()){
@@ -596,20 +512,34 @@ public class FishAccessibilityService extends AccessibilityService {
         }
         // A PDF surface can expose just its toolbar. Check uncovered lines even
         // when Android has already supplied some text for this window.
-        if (ocrScanner == null) ocrScanner = new ScreenOcrScanner(this);
         // A cold recognizer must not strand a complete accessibility page. Only
         // use this fallback if the text spans the viewport, never for a lone toolbar.
         Rect span=new Rect();
         for(ScreenBlock b:nativeBlocks) span.union(b.bounds);
         ScanSession result=new ScanSession();
         long token=result.begin();
-        if(ScreenPolicy.densePage(nativeBlocks.size(),span.height(),dm.heightPixels)){
+        boolean dense=ScreenPolicy.densePage(nativeBlocks.size(),span.height(),dm.heightPixels);
+        boolean measured=!nativeBlocks.isEmpty() && precise.size()==blocks.size();
+        for(ScreenBlock b:nativeBlocks){
+            if(b.words.isEmpty() || SentenceMap.align(b.sentences,b.words)==null){
+                b.words.clear();
+                measured=false;
+            }
+        }
+        if(measured && dense){
+            ReaderMetrics.record(ReaderMetrics.Event.CHARACTERS);
+            callback.onCaptured(nativeBlocks);
+            return;
+        }
+        ReaderMetrics.record(ReaderMetrics.Event.OCR);
+        if(dense && !picking){
             new android.os.Handler(getMainLooper()).postDelayed(()->{
                 if(!result.isCurrent(token) || systemPanelVisible()) return;
                 List<ScreenBlock> copy=new ArrayList<>();
                 for(ScreenBlock b:nativeBlocks){
                     ScreenBlock fresh=new ScreenBlock(b.text,b.bounds,b.sentences);
                     fresh.cells.addAll(b.cells);
+                    fresh.words.addAll(b.words);
                     copy.add(fresh);
                 }
                 if(result.complete(token)){
@@ -618,6 +548,8 @@ public class FishAccessibilityService extends AccessibilityService {
                 }
             },1700L);
         }
+        for(ScreenBlock b:nativeBlocks) b.measured=!b.words.isEmpty();
+        if(ocrScanner==null)ocrScanner=new ScreenOcrScanner(this);
         ocrScanner.capture(nativeBlocks,new CaptureCallback(){
             public void onCaptured(List<ScreenBlock> visual){
                 if(!result.complete(token)) return;
@@ -647,6 +579,7 @@ public class FishAccessibilityService extends AccessibilityService {
     private static class RawNodeBlock {
         final String text;
         final Rect bounds;
+        final List<SentenceMap.Box> words=new ArrayList<>();
 
         RawNodeBlock(String text, Rect bounds) {
             this.text = text;
@@ -731,7 +664,9 @@ public class FishAccessibilityService extends AccessibilityService {
             if (candidate != null && node.isVisibleToUser() && validBounds) {
                 String cleaned = cleanSocialHeaderPrefix(candidate);
                 if (!cleaned.isEmpty()) {
-                    out.add(new RawNodeBlock(cleaned, bounds));
+                    RawNodeBlock block=new RawNodeBlock(cleaned,bounds);
+                    if(text!=null && out.size()<96) measureWords(node,text.toString(),block);
+                    out.add(block);
                 }
             }
             int childCount = node.getChildCount();
@@ -766,6 +701,11 @@ public class FishAccessibilityService extends AccessibilityService {
             for (int j = 0; j < deduped.size(); j++) {
                 String normExist = normalizeForDedup(deduped.get(j).text);
                 if (!Rect.intersects(candidate.bounds, deduped.get(j).bounds)) continue;
+                if(normExist.equals(normCand) && candidate.words.size()>deduped.get(j).words.size()){
+                    deduped.set(j,candidate);
+                    handled=true;
+                    break;
+                }
                 if (normExist.equals(normCand) || normExist.contains(normCand)) {
                     handled = true;
                     break;
@@ -790,7 +730,11 @@ public class FishAccessibilityService extends AccessibilityService {
             String norm = normalizeForDedup(text);
             if (seenParagraphNorms.add(norm + "@" + block.bounds.flattenToString())) {
                 List<String> sentences = splitIntoSentences(text);
-                if (!sentences.isEmpty()) result.add(new ScreenBlock(text, block.bounds, sentences));
+                if (!sentences.isEmpty()){
+                    ScreenBlock entry=new ScreenBlock(text,block.bounds,sentences);
+                    if(SentenceMap.align(entry.sentences,block.words)!=null)entry.words.addAll(block.words);
+                    result.add(entry);
+                }
             }
         }
         List<SentenceMap.Box> lines=new ArrayList<>();

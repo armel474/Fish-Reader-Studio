@@ -118,7 +118,7 @@ final class ScreenOcrScanner {
                                 }
                                 if(owner!=null){
                                     append(blocks,pending);
-                                    addWords(owner,line);
+                                    if(!owner.measured) addWords(owner,line);
                                     continue;
                                 }
                                 lines.add(new SentenceMap.Box(SpokenText.clean(line.getText()),r.left,r.top,r.right,r.bottom));
