@@ -24,7 +24,15 @@ final class ScreenMedia {
         void toggle();
         void next();
         void previous();
+        /** Ends the session, like the bubble's stop button. */
+        void close();
+        /** The player left the shade after a long pause; the reading stays loaded. */
+        void hidden();
     }
+
+    private static final String CLOSE="fermer";
+    // A reading left paused this long no longer occupies the shade and lock screen.
+    private static final long IDLE_MS=15*60*1000L;
 
     private final Context context;
     private final Controls controls;
@@ -32,8 +40,10 @@ final class ScreenMedia {
     private final AudioManager audio;
     private final AudioFocusRequest focus;
     private final PowerManager.WakeLock wake;
-    private boolean playing, noisyRegistered, released;
+    private boolean playing, noisyRegistered, released, dormant;
     private long renewed;
+    private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable idle;
 
     // Headphones unplugged or Bluetooth disconnected: pause before the speaker takes over.
     private final BroadcastReceiver noisy=new BroadcastReceiver(){
@@ -45,6 +55,7 @@ final class ScreenMedia {
     ScreenMedia(Context context,Controls controls){
         this.context=context;
         this.controls=controls;
+        idle=()->{ release(false); dormant=true; controls.hidden(); };
         audio=context.getSystemService(AudioManager.class);
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(new AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -59,7 +70,10 @@ final class ScreenMedia {
         session.setCallback(new MediaSession.Callback(){
             @Override public void onPlay(){ if(!playing) controls.toggle(); }
             @Override public void onPause(){ if(playing) controls.toggle(); }
-            @Override public void onStop(){ if(playing) controls.toggle(); }
+            @Override public void onStop(){ controls.close(); }
+            @Override public void onCustomAction(String action,android.os.Bundle extras){
+                if(CLOSE.equals(action)) controls.close();
+            }
             @Override public void onSkipToNext(){ controls.next(); }
             @Override public void onSkipToPrevious(){ controls.previous(); }
         });
@@ -75,7 +89,11 @@ final class ScreenMedia {
     void update(boolean active,boolean loaded,String sentence,int index,int total){
         if(released) return;
         playing=active;
-        if(!loaded){ release(false); return; }
+        main.removeCallbacks(idle);
+        if(!loaded){ dormant=false; release(false); return; }
+        if(active) dormant=false;
+        else if(dormant) return;
+        else main.postDelayed(idle,IDLE_MS);
         if(active){
             audio.requestAudioFocus(focus);
             long now=SystemClock.elapsedRealtime();
@@ -102,6 +120,7 @@ final class ScreenMedia {
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE
                         |PlaybackState.ACTION_STOP|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+                .addCustomAction(new PlaybackState.CustomAction.Builder(CLOSE,"Fermer",R.drawable.ic_close).build())
                 .setState(active?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,
                         PlaybackState.PLAYBACK_POSITION_UNKNOWN,1f).build());
     }
@@ -111,6 +130,7 @@ final class ScreenMedia {
     /** Ends the reading's media presence; with destroy, the session itself. */
     void release(boolean destroy){
         playing=false;
+        main.removeCallbacks(idle);
         if(wake.isHeld()) wake.release();
         audio.abandonAudioFocusRequest(focus);
         if(noisyRegistered){
