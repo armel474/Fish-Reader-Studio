@@ -128,8 +128,7 @@ final class ScreenOcrScanner {
                             append(blocks,pending);
                         }
                         FishAccessibilityService.applyGrid(blocks,lines,service.getResources().getDisplayMetrics().density);
-                        blocks.sort(Comparator.comparingInt((FishAccessibilityService.ScreenBlock b) -> b.bounds.top)
-                                .thenComparingInt(b -> b.bounds.left));
+                        FishAccessibilityService.sortForReading(blocks);
                         if (blocks.isEmpty()) callback.onFailure("Aucun texte lisible détecté sur cet écran.");
                         else callback.onCaptured(FishAccessibilityService.reflow(blocks, service.getResources().getDisplayMetrics().density));
                     })

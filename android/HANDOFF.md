@@ -14,8 +14,9 @@ Fichier d'échange entre Claude et Codex. Le lire avant toute session, le mettre
 
 - Version précédente sur le Galaxy S25 Ultra : 1.18.1-dev (versionCode 38), package `app.fishreadv2.preview`.
 - Test terrain communiqué pour la 1.18.2-dev (versionCode 39), numéro non visible dans la capture.
-- Prochain versionCode libre : 40.
-- À qui la main : Claude (retour terrain 1.18.2, priorité au tableau et au champ de saisie Manus).
+- Livré, à installer : 1.18.3-dev (versionCode 40).
+- Prochain versionCode libre : 41.
+- À qui la main : Codex (tests terrain de la 1.18.3).
 
 ## Observations terrain (dernier test)
 
@@ -55,17 +56,17 @@ Comparaison de l’écran et de l’audio. Repères en minutes et secondes depui
 
 ## À faire (prochain agent)
 
-Claude — reproduire en priorité les deux cas Manus ci-dessus avec un tableau synthétique et un champ fixe. Vérifier les lignes réellement synthétisées à vitesse constante. Conserver les tests terrain encore ouverts ci-dessous. Ne publier que des rapports anonymisés.
+Rapport de scan (build debug) : dans les commandes, toucher « Comparer le texte ». Le rapport du scan s’affiche maintenant **en premier** (16 lignes). **Appui long sur le même bouton : rapport complet copié.** Le coller tel quel ici, anonymisé si besoin. Sans lui, les cas d’ordre de lecture restent des hypothèses.
 
-Nouveau en 1.18.2 (build debug) : dans le panneau des commandes, le bouton « Comparer le texte » affiche aussi le rapport du dernier scan (blocs dans l’ordre de lecture, source N natif / O OCR / M mixte / G grille, position y, début du texte). **Appui long : le rapport est copié dans le presse-papiers.** Le coller tel quel dans les observations ci-dessus. C’est la donnée qui manquait pour trancher les cas de liens et de listes.
-
-1. Codex : refaire le test Grok de 03:20 (paragraphe après « Le site »). Attendu en 1.18.2 : paragraphe lu en entier. Joindre le rapport de scan, qu’il réussisse ou non.
-2. Codex : refaire un passage avec un lien dans la phrase (« notre article sur [lien] explique… ») et une liste à puces. Si l’ordre est encore faux, coller le rapport de scan de cet écran : il montre si le lien est un bloc séparé (N) placé après le paragraphe.
-3. Codex : juger le nouveau surlignage en lecture (voile léger + barre sous la ligne) sur fond clair et sombre.
-4. Codex : vérifications 1.18.1 encore ouvertes (Edge : doublons et libellés du navigateur ; images ; glissement en mode sélection).
+1. Codex : Manus, tableau à deux colonnes. Attendu en 1.18.3 : « Priorité » puis « Entreprise », puis chaque ligne de gauche à droite. Vitesse fixe pendant l’essai. Coller le rapport de scan.
+2. Codex : Manus, champ de saisie. Attendu : « Envoyer un message à Manus » n’est plus lu.
+3. Codex : cas Grok 1.18.1 précis (paragraphe après « Le site ») à rejouer, avec rapport de scan.
+4. Codex : glissement vertical en mode sélection (distance du doigt, sans saut) ; page avec images (descriptions non lues).
+5. Ouvert, non traité : la pilule de droite recouvre parfois des fins de lignes (mineur). Proposition à évaluer : l’ancrer dans la marge.
 
 ## Journal
 
+- 2026-12-18 Claude 1.18.3 (40) : ordre de lecture par rangées visuelles (cellules de hauteur proche qui se recouvrent lues de gauche à droite, même décalées de quelques pixels) dans les trois chemins (natif, OCR, fusion). Champ de saisie : un champ court qui affiche son texte indicatif est exclu (isShowingHintText), et les invites courtes de type « Envoyer un message à … » sont ignorées, OCR compris. Rapport de scan affiché en premier et sur 16 lignes. Lignes de tableau non entendues avant l’arrêt : pas de correctif sans rapport de scan (peut venir de l’ordre corrigé ici). Tests, compilation et lint OK. Vérifié sur téléphone : non.
 - 2026-12-18 Codex — capture 1.18.2 analysée, 448 contrôles Java réussis sur la révision 29dd4343. Documentation seule, aucun APK livré.
 
 - 2026-12-18 Claude 1.18.2 (39) : correction d’une régression de la 1.18.1, cause probable du défaut bloquant Grok de 03:20. La règle « conteneur » écartait un paragraphe natif dont l’OCR avait déjà retiré les lignes (lignes « possédées ») : il ne restait que des fragments. Le bloc natif n’est maintenant écarté que si l’OCR n’a gardé aucune de ses lignes. Surlignage en lecture : voile 16 % + barre sous les mots, texte à plein contraste. Rapport de scan copiable (build debug). Liens et listes : pas de correctif à l’aveugle, en attente du rapport de scan. Tests, compilation et lint OK. Vérifié sur téléphone : non.

@@ -59,6 +59,48 @@ final class ScreenPolicy {
         return seenWords==0 && nativeWords>2*echoedWords+30;
     }
 
+    /**
+     * Reading order: top to bottom, but cells of one visual row (similar height, mostly
+     * overlapping vertically) left to right, even when one starts a few pixels higher.
+     * Returns indices into the given arrays.
+     */
+    static int[] readingOrder(int[] top,int[] bottom,int[] left){
+        int n=top.length;
+        Integer[] order=new Integer[n];
+        for(int i=0;i<n;i++) order[i]=i;
+        java.util.Arrays.sort(order,(a,b)->top[a]!=top[b]?Integer.compare(top[a],top[b]):Integer.compare(left[a],left[b]));
+        int[] out=new int[n];
+        int k=0;
+        for(int i=0;i<n;){
+            int first=order[i];
+            java.util.List<Integer> row=new java.util.ArrayList<>();
+            row.add(first);
+            int j=i+1;
+            while(j<n && sameRow(top[first],bottom[first],top[order[j]],bottom[order[j]])) row.add(order[j++]);
+            row.sort((a,b)->Integer.compare(left[a],left[b]));
+            for(int r:row) out[k++]=r;
+            i=j;
+        }
+        return out;
+    }
+
+    static boolean sameRow(int topA,int bottomA,int topB,int bottomB){
+        int ha=bottomA-topA, hb=bottomB-topB;
+        int low=Math.min(ha,hb), high=Math.max(ha,hb);
+        int overlap=Math.min(bottomA,bottomB)-Math.max(topA,topB);
+        return low>0 && high<=3*low && 10L*overlap>=6L*low;
+    }
+
+    /** Placeholder or call to action of a message composer, never document text. */
+    static boolean composerPrompt(String text){
+        String lower=text.trim().toLowerCase(Locale.ROOT).replace('’','\'');
+        if(lower.isEmpty() || lower.split("\\s+").length>6) return false;
+        for(String prompt:new String[]{"envoyer un message","écrire un message","ecrire un message",
+                "send a message","message à ","message a ","posez une question","ask anything"})
+            if(lower.startsWith(prompt)) return true;
+        return false;
+    }
+
     static int words(String text){
         int n=0;
         for(String w:SEPARATOR.split(text.toLowerCase(Locale.ROOT))) if(w.length()>1) n++;

@@ -445,7 +445,7 @@ public class FishOverlayService extends Service {
             detail.setTextColor(Color.parseColor(palette.ink));
             detail.setTextSize(13);
             detail.setPadding(dp(8),dp(4),dp(8),dp(4));
-            detail.setMaxLines(8);
+            detail.setMaxLines(16);
             detail.setVerticalScrollBarEnabled(true);
             detail.setMovementMethod(android.text.method.ScrollingMovementMethod.getInstance());
             detail.setVisibility(View.GONE);
@@ -454,7 +454,9 @@ public class FishOverlayService extends Service {
                     detail.setText("");
                     detail.setVisibility(View.GONE);
                 } else {
-                    detail.setText(voiceEngine.diagnostic()+"\n\n"+FishAccessibilityService.lastScanReport());
+                    // Scan first: it is what testers need. Long press copies everything.
+                    detail.setText(FishAccessibilityService.lastScanReport()+"\n\n"+voiceEngine.diagnostic());
+                    Toast.makeText(this,"Appui long sur ce bouton : copier le rapport complet",Toast.LENGTH_SHORT).show();
                     detail.scrollTo(0,0);
                     detail.setVisibility(View.VISIBLE);
                 }
@@ -464,7 +466,7 @@ public class FishOverlayService extends Service {
                 // Paste this report in a test note: it shows exactly what was read and in which order.
                 android.content.ClipboardManager clip=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                 if(clip!=null) clip.setPrimaryClip(android.content.ClipData.newPlainText("Rapport Vespr Vox",
-                        voiceEngine.diagnostic()+"\n\n"+FishAccessibilityService.lastScanReport()));
+                        FishAccessibilityService.lastScanReport()+"\n\n"+voiceEngine.diagnostic()));
                 Toast.makeText(this,"Rapport de scan copié",Toast.LENGTH_SHORT).show();
                 return true;
             });
