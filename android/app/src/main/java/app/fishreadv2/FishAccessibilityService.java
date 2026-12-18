@@ -195,7 +195,10 @@ public class FishAccessibilityService extends AccessibilityService {
                 CharSequence rootPkg = root.getPackageName();
                 if (rootPkg == null || !BuildConfig.APPLICATION_ID.equals(rootPkg.toString())) {
                     List<RawNodeBlock> rawNodes = new ArrayList<>();
-                    collectRawNodes(root, rawNodes);
+                    // In a browser, read the page only: never its tabs, address bar or menus.
+                    AccessibilityNodeInfo page = pageSurface(root);
+                    try { collectRawNodes(page != null ? page : root, rawNodes); }
+                    finally { if (page != null) page.recycle(); }
                     blocks = processAndSubdivideNodes(rawNodes);
                 }
             }
@@ -346,6 +349,42 @@ public class FishAccessibilityService extends AccessibilityService {
             for(AccessibilityNodeInfo n:candidates) n.recycle();
             root.recycle();
         }
+    }
+
+    /**
+     * Moves the document by exactly the distance of the reader's swipe, then holds
+     * still so the page does not fling past the text being chosen.
+     */
+    Request replaySwipe(String scope,int x,int fromY,int toY,long duration){
+        if(scope.isEmpty() || systemPanelVisible() || !scope.equals(getDocumentScope())) return Request.REFUSED;
+        Rect area=visibleArea();
+        int margin=Math.round(24*getResources().getDisplayMetrics().density);
+        if(!area.isEmpty()) area.inset(Math.min(margin,area.width()/4),Math.min(margin,area.height()/4));
+        if(area.isEmpty()) return Request.REFUSED;
+        int px=Math.max(area.left,Math.min(area.right,x));
+        int a=Math.max(area.top,Math.min(area.bottom,fromY));
+        int b=Math.max(area.top,Math.min(area.bottom,toY));
+        if(Math.abs(b-a)<margin) return Request.REFUSED;
+        try {
+            android.graphics.Path move=new android.graphics.Path();
+            move.moveTo(px,a);
+            move.lineTo(px,b);
+            android.accessibilityservice.GestureDescription.StrokeDescription swipe=
+                    new android.accessibilityservice.GestureDescription.StrokeDescription(move,0,
+                            Math.max(180L,Math.min(900L,duration)),true);
+            android.graphics.Path still=new android.graphics.Path();
+            still.moveTo(px,b);
+            still.lineTo(px,b+(b>a?1:-1));
+            android.accessibilityservice.GestureDescription.StrokeDescription hold=swipe.continueStroke(still,0,140L,false);
+            if(!dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(swipe).build(),
+                    new GestureResultCallback(){
+                        @Override public void onCompleted(android.accessibilityservice.GestureDescription done){
+                            dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(hold).build(),null,null);
+                        }
+                    },null)) return Request.REFUSED;
+            ReaderMetrics.record(ReaderMetrics.Event.SWIPE);
+            return Request.GESTURE;
+        } catch(RuntimeException refused) { return Request.REFUSED; }
     }
 
     // Collect semantic end markers before UI controls are removed from the spoken text.
@@ -556,13 +595,27 @@ public class FishAccessibilityService extends AccessibilityService {
                 recoverNative(visual,blocks);
                 // A native hyperlink and an OCR paragraph can describe the same words.
                 for(ScreenBlock nativeBlock:nativeBlocks){
+                    // OCR often cuts a paragraph at the screen edge or into lines while
+                    // Android supplies the whole paragraph: keep one copy, never both.
                     boolean included=false;
+                    List<ScreenBlock> echoes=new ArrayList<>();
+                    int echoed=0;
                     for(ScreenBlock v:visual){
                         if(!Rect.intersects(nativeBlock.bounds,v.bounds)) continue;
                         String key=SentenceMap.key(nativeBlock.text);
-                        if(key.length()>=6 && SentenceMap.key(v.text).contains(key)){included=true;break;}
+                        if(key.length()>=6 && SentenceMap.key(v.text).contains(key)
+                                || ScreenPolicy.wordShare(nativeBlock.text,v.text)>=.8){included=true;break;}
+                        if(ScreenPolicy.wordShare(v.text,nativeBlock.text)>=.7){
+                            echoes.add(v);
+                            echoed+=ScreenPolicy.words(v.text);
+                        }
                     }
-                    if(!included) visual.add(nativeBlock);
+                    if(included) continue;
+                    if(echoes.isEmpty()){ visual.add(nativeBlock); continue; }
+                    // A container holding far more than what is visible stays out.
+                    if(ScreenPolicy.words(nativeBlock.text)>2*echoed+30) continue;
+                    visual.removeAll(echoes);
+                    visual.add(nativeBlock);
                 }
                 visual.sort(Comparator.comparingInt((ScreenBlock b)->b.bounds.top)
                         .thenComparingInt(b->b.bounds.left));
@@ -606,13 +659,52 @@ public class FishAccessibilityService extends AccessibilityService {
         Rect area=new Rect(0,0,dm.widthPixels,dm.heightPixels);
         AccessibilityNodeInfo root=findApplicationRoot();
         if(root!=null){
+            AccessibilityNodeInfo page=null;
             try {
                 Rect bounds=new Rect();
                 root.getBoundsInScreen(bounds);
                 area.intersect(bounds);
-            } finally { root.recycle(); }
+                // OCR must not read the browser toolbar drawn around the page.
+                page=pageSurface(root);
+                if(page!=null){
+                    page.getBoundsInScreen(bounds);
+                    Rect inner=new Rect(area);
+                    if(inner.intersect(bounds)) area.set(inner);
+                }
+            } catch(RuntimeException stale) {
+            } finally {
+                if(page!=null) page.recycle();
+                root.recycle();
+            }
         }
         return area;
+    }
+
+    /** The large web surface of a browser window, or null. The caller recycles it. */
+    private AccessibilityNodeInfo pageSurface(AccessibilityNodeInfo root){
+        android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
+        return pageSurface(root,new Rect(0,0,dm.widthPixels,dm.heightPixels),new int[]{400});
+    }
+
+    private AccessibilityNodeInfo pageSurface(AccessibilityNodeInfo node,Rect screen,int[] budget){
+        if(node==null || --budget[0]<0 || !node.isVisibleToUser()) return null;
+        CharSequence role=node.getClassName();
+        if(role!=null && "android.webkit.WebView".contentEquals(role)){
+            Rect r=new Rect();
+            node.getBoundsInScreen(r);
+            if(r.intersect(screen) && ScreenPolicy.pageSurface(r.width(),r.height(),screen.width(),screen.height()))
+                return AccessibilityNodeInfo.obtain(node);
+            return null;
+        }
+        for(int i=0;i<node.getChildCount() && budget[0]>0;i++){
+            AccessibilityNodeInfo child=node.getChild(i);
+            if(child==null) continue;
+            try {
+                AccessibilityNodeInfo found=pageSurface(child,screen,budget);
+                if(found!=null) return found;
+            } finally { child.recycle(); }
+        }
+        return null;
     }
 
     public List<Rect> getNonContentBounds() {
@@ -656,9 +748,13 @@ public class FishAccessibilityService extends AccessibilityService {
             String candidate = null;
             CharSequence text = node.getText();
             CharSequence desc = node.getContentDescription();
-            if (text != null && text.toString().trim().length() > 0) {
+            String role = node.getClassName() == null ? "" : node.getClassName().toString();
+            // Image alt text and labels of icon buttons are not part of the document.
+            boolean picture = ScreenPolicy.picture(role);
+            if (!picture && text != null && text.toString().trim().length() > 0) {
                 candidate = text.toString().trim();
-            } else if (desc != null && desc.toString().trim().length() > 28) {
+            } else if (!picture && desc != null && desc.toString().trim().length() > 28
+                    && (desc.length() > 120 || !node.isClickable() && !node.isLongClickable())) {
                 candidate = desc.toString().trim();
             }
             if (candidate != null && node.isVisibleToUser() && validBounds) {
@@ -791,7 +887,10 @@ public class FishAccessibilityService extends AccessibilityService {
                 "reels", "watch", "marketplace", "écrire un commentaire…",
                 "écrire un commentaire...", "voir plus", "voir la traduction",
                 "afficher l'original", "partagé avec public", "sponsorisé",
-                "vespr vox", "lire", "pause", "stop", "texte copié"
+                "vespr vox", "lire", "pause", "stop", "texte copié",
+                "basculer ou fermer les onglets", "ouvrir la page", "nouvel onglet",
+                "rechercher ou saisir une adresse web", "plus d'options", "plus d’options",
+                "ouvrir le menu", "fermer l'onglet", "fermer l’onglet"
         };
         for (String noise : exactNoise) {
             if (lower.equals(noise)) {
