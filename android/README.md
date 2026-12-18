@@ -1,4 +1,4 @@
-# Vespr Vox Android — 1.18.0-dev
+# Vespr Vox Android — 1.18.1-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Vespr Vox utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -127,6 +127,15 @@ pas les essais sur Galaxy S25 Ultra / Android 16.
 La compilation récupère les sources de Kyutai épinglées dans pocket/build.sh et construit libfishpocket.so pour arm64-v8a. Le code Rust lit des fichiers locaux uniquement. Supertonic 3 utilise sherpa-onnx 2.0.4. Les empreintes des modèles sont dans VoiceFiles.java. Les notices et restrictions d’usage sont accessibles dans Voix → Licences et conditions. Version de test privée. Vérifier les obligations de redistribution avant toute publication.
 
 Vérifier sur téléphone le basculement entre les moteurs à 1× et 1,25×, la première lecture après installation en mode avion, les montants et les sigles, la pause en cours de chargement et les gestes de défilement. Les tests de bureau ne mesurent ni la consommation ni la latence sur Android.
+
+## Correctifs 1.18.1
+
+- Un paragraphe n’est plus lu deux fois quand l’OCR coupe une ligne au bord de l’écran et qu’Android fournit le paragraphe entier : une seule copie est gardée.
+- Dans un navigateur (Edge, Chrome, Samsung Internet), seule la page est lue : ni onglets, ni barre d’adresse, ni menus, y compris par l’OCR.
+- Le texte de remplacement des images et les libellés des boutons-icônes ne sont plus lus.
+- En mode sélection, glisser verticalement fait défiler la page de la distance du doigt, sans élan, puis l’écran est relu. L’ancien saut de 60 % reste en secours.
+
+À vérifier sur téléphone : Edge et Chrome sur une page longue, une page avec images, l’application Grok, et un glissement court puis long en mode sélection.
 
 ## Navigation 1.18.0
 

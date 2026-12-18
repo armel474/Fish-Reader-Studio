@@ -27,6 +27,19 @@ public class ScreenPolicyTest {
         check(!ScreenPolicy.densePage(5,230,1560));
         check(ScreenPolicy.scrollScore(640,1250,720,1560,true,true,true)>
                 ScreenPolicy.scrollScore(720,1450,720,1560,true,true,true));
+        // 1.18.1: an OCR line cut at the screen edge belongs to the native paragraph.
+        String paragraph="Il repère ce qui marche dans ta niche et écrit tes textes pour toi, chaque semaine.";
+        check(ScreenPolicy.wordShare("Il repère ce qui marche dans ta niche et écrit tes",paragraph)>=.7);
+        check(ScreenPolicy.wordShare(paragraph,"Il repère ce qui marche dans ta niche et écrit tes")<.8);
+        check(ScreenPolicy.wordShare("Il repere ce qui marche dans ta niche et ecrit tes",paragraph)>=.7);
+        check(ScreenPolicy.wordShare("Basculer ou fermer les onglets",paragraph)<.3);
+        check(ScreenPolicy.wordShare("",paragraph)==0);
+        check(ScreenPolicy.words("Chez DigiHunt, le forfait")==4);
+        check(ScreenPolicy.pageSurface(1080,1900,1080,2340));
+        check(!ScreenPolicy.pageSurface(1080,160,1080,2340));
+        check(ScreenPolicy.picture("android.widget.Image"));
+        check(ScreenPolicy.picture("android.widget.ImageButton"));
+        check(!ScreenPolicy.picture("android.widget.TextView"));
         System.out.println(checks+" screen recognition and scrolling checks passed");
     }
 }

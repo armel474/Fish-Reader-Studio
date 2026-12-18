@@ -39,4 +39,34 @@ final class ScreenPolicy {
         if(width>=screenWidth/2 && height>=screenHeight/2) weight++;
         return (weight+1)*area-Math.min(area,(long)width*height);
     }
+
+    /** A web surface covering a third or more of the screen is the page of a browser. */
+    static boolean pageSurface(int width,int height,int screenWidth,int screenHeight){
+        return width>0 && height>0 && 3L*width*height>=(long)screenWidth*screenHeight;
+    }
+
+    static boolean picture(String role){
+        return role.endsWith("Image") || role.endsWith("ImageView") || role.endsWith("ImageButton");
+    }
+
+    private static final java.util.regex.Pattern SEPARATOR=java.util.regex.Pattern.compile("[^\\p{L}\\p{N}]+");
+
+    static int words(String text){
+        int n=0;
+        for(String w:SEPARATOR.split(text.toLowerCase(Locale.ROOT))) if(w.length()>1) n++;
+        return n;
+    }
+
+    /** Share of the words of part that also occur in whole, ignoring case and punctuation. */
+    static double wordShare(String part,String whole){
+        java.util.Set<String> known=new java.util.HashSet<>();
+        for(String w:SEPARATOR.split(whole.toLowerCase(Locale.ROOT))) if(w.length()>1) known.add(w);
+        int total=0,found=0;
+        for(String w:SEPARATOR.split(part.toLowerCase(Locale.ROOT))){
+            if(w.length()<2) continue;
+            total++;
+            if(known.contains(w)) found++;
+        }
+        return total==0?0:(double)found/total;
+    }
 }

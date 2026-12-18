@@ -698,6 +698,37 @@ public class FishOverlayService extends Service {
         schedulePage();
     }
 
+    /** In selection mode the reader's own swipe moves the page, then the screen is read again. */
+    private void followSwipe(int x,int fromY,int toY,long duration){
+        if(follow.pending() || scanSession.isPending()) return;
+        FishAccessibilityService svc=FishAccessibilityService.getInstance();
+        if(!sameWindow(svc)){
+            Toast.makeText(this,"Fenêtre non reconnue. Relance le scan dans le document.",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        boolean forward=toY<fromY;
+        int index=activeParagraphIndex>=0 && activeParagraphIndex<currentBlocks.size()
+                ?activeParagraphIndex:currentBlocks.size()/2;
+        Rect anchor=currentBlocks.isEmpty()?null:currentBlocks.get(index).bounds;
+        // The overlay must be gone before Android delivers the replayed touch.
+        detachScreenCanvasOverlay();
+        mainHandler.postDelayed(()->{
+            if(destroyed || currentUiState!=UI_STATE_SCAN_SELECT) return;
+            if(svc.replaySwipe(scanScope,x,fromY,toY,duration)==FishAccessibilityService.Request.REFUSED){
+                // Pages without room to move still accept the usual scroll request.
+                requestMovement(svc,forward,false);
+                return;
+            }
+            commanded=true;
+            downRequested=forward;
+            autoRequested=false;
+            nativeRequest=false;
+            gestureTried=true;
+            requestAnchor=anchor;
+            schedulePage();
+        },90L);
+    }
+
     private void toggleAuto(){
         if(follow.pending() || !voiceEngine.isPlaying()) return;
         boolean auto=mode()!=ContinuousReading.AUTO;
@@ -1455,7 +1486,8 @@ public class FishOverlayService extends Service {
         private int first=-1,last=-1,anchor=-1,pressed=-1;
         private int clipStart=0,clipEnd=-1;
         private int x0,y0,shiftX,shiftY;
-        private boolean moved,dragging,below=true;
+        private long downAt;
+        private boolean moved,dragging,swiping,below=true;
         private final Runnable hold=()->{
             if(pressed<0 || moved || !picking())return;
             anchor=first=last=pressed;
@@ -1651,8 +1683,9 @@ public class FishOverlayService extends Service {
             switch(e.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:
                     x0=x;y0=y;
+                    downAt=e.getEventTime();
                     shiftX=shiftY=0;
-                    moved=dragging=false;
+                    moved=dragging=swiping=false;
                     if(grabHandle(x,y))return true;
                     pressed=selection.hit(x,y,dp(4));
                     if(pressed>=0)postDelayed(hold,android.view.ViewConfiguration.getLongPressTimeout());
@@ -1671,10 +1704,9 @@ public class FishOverlayService extends Service {
                         pressed=-1;
                         moved=true;
                         invalidate();
-                        if(!hasRange() && Math.abs(y-y0)>dp(36)){
-                            navigate(y<y0);
-                            moved=true;
-                        }
+                        // A vertical swipe is replayed on the page when the finger lifts.
+                        if(!hasRange() && Math.abs(y-y0)>dp(36) && Math.abs(y-y0)>Math.abs(x-x0))
+                            swiping=true;
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
@@ -1682,6 +1714,10 @@ public class FishOverlayService extends Service {
                     int at=pressed;
                     pressed=-1;
                     if(dragging){dragging=false;updateMenu();}
+                    else if(swiping){
+                        swiping=false;
+                        followSwipe(x0,y0,y,e.getEventTime()-downAt);
+                    }
                     else if(!moved){
                         if(hasRange())clearRange();
                         else if(at>=0 && at==selection.hit(x,y,dp(5))){
@@ -1700,7 +1736,7 @@ public class FishOverlayService extends Service {
                     removeCallbacks(hold);
                     pressed=-1;
                     moved=true;
-                    dragging=false;
+                    dragging=swiping=false;
                     updateMenu();
                     invalidate();
                     return true;
