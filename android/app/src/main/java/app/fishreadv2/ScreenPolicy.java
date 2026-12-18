@@ -51,6 +51,14 @@ final class ScreenPolicy {
 
     private static final java.util.regex.Pattern SEPARATOR=java.util.regex.Pattern.compile("[^\\p{L}\\p{N}]+");
 
+    /**
+     * A native block is dropped as an oversized container only when OCR covered none of
+     * its lines: otherwise its owned lines were removed from OCR and would be lost.
+     */
+    static boolean hiddenContainer(int nativeWords,int echoedWords,int seenWords){
+        return seenWords==0 && nativeWords>2*echoedWords+30;
+    }
+
     static int words(String text){
         int n=0;
         for(String w:SEPARATOR.split(text.toLowerCase(Locale.ROOT))) if(w.length()>1) n++;

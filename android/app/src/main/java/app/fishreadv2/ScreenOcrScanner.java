@@ -117,6 +117,7 @@ final class ScreenOcrScanner {
                                     }
                                 }
                                 if(owner!=null){
+                                    owner.seenWords+=ScreenPolicy.words(line.getText());
                                     append(blocks,pending);
                                     if(!owner.measured) addWords(owner,line);
                                     continue;
@@ -163,6 +164,7 @@ final class ScreenOcrScanner {
         if(!FishAccessibilityService.isUiNoiseBlock(content)){
             FishAccessibilityService.ScreenBlock block=new FishAccessibilityService.ScreenBlock(
                     content,bounds,FishAccessibilityService.splitIntoSentences(content));
+            block.source='O';
             for(Text.Line line:pending) addWords(block,line);
             if(!block.sentences.isEmpty()) blocks.add(block);
         }

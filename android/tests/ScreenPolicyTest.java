@@ -40,6 +40,10 @@ public class ScreenPolicyTest {
         check(ScreenPolicy.picture("android.widget.Image"));
         check(ScreenPolicy.picture("android.widget.ImageButton"));
         check(!ScreenPolicy.picture("android.widget.TextView"));
+        // 1.18.2: a 60-word paragraph whose other lines OCR already handed over is kept.
+        check(!ScreenPolicy.hiddenContainer(60,10,50));
+        check(ScreenPolicy.hiddenContainer(400,10,0));
+        check(!ScreenPolicy.hiddenContainer(40,10,0));
         System.out.println(checks+" screen recognition and scrolling checks passed");
     }
 }

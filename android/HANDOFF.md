@@ -13,8 +13,9 @@ Fichier d'échange entre Claude et Codex. Le lire avant toute session, le mettre
 ## État
 
 - Installé sur le Galaxy S25 Ultra : 1.18.1-dev (versionCode 38), package `app.fishreadv2.preview`.
-- Prochain versionCode libre : 39.
-- À qui la main : Claude (analyse des défauts sur Grok, version 1.18.1).
+- Livré, à installer : 1.18.2-dev (versionCode 39).
+- Prochain versionCode libre : 40.
+- À qui la main : Codex (tests terrain de la 1.18.2).
 
 ## Observations terrain (dernier test)
 
@@ -40,12 +41,16 @@ Comparaison de l’écran et de l’audio. Repères en minutes et secondes depui
 
 ## À faire (prochain agent)
 
-1. Claude — reproduire avec un article fictif comprenant un titre, trois phrases dont la dernière contient un lien et un second titre. Comparer un démarrage direct et une arrivée par défilement. Vérifier la suite exacte des mots remis à la synthèse, y compris le début du paragraphe. Contrôler le résultat avant et après la fusion dans FishAccessibilityService, puis la coupe dans matchPage et sliceBlocks de FishOverlayService. Ce sont des hypothèses à isoler.
-2. Tester un lien isolé comme nœud Android au milieu d’une ligne OCR, puis une liste coupée au bord inférieur. Vérifier l’ordre et l’absence de répétition. Ajouter un cas où le nœud Android contient aussi du texte masqué. La règle de recouvrement peut garder le bloc entier même lorsque seule son amorce est visible.
-3. Diminuer l’opacité de la surbrillance en lecture et contrôler sa position après déplacement sur fonds clair et sombre. Refaire les vérifications terrain encore ouvertes ci-dessus.
+Nouveau en 1.18.2 (build debug) : dans le panneau des commandes, le bouton « Comparer le texte » affiche aussi le rapport du dernier scan (blocs dans l’ordre de lecture, source N natif / O OCR / M mixte / G grille, position y, début du texte). **Appui long : le rapport est copié dans le presse-papiers.** Le coller tel quel dans les observations ci-dessus. C’est la donnée qui manquait pour trancher les cas de liens et de listes.
+
+1. Codex : refaire le test Grok de 03:20 (paragraphe après « Le site »). Attendu en 1.18.2 : paragraphe lu en entier. Joindre le rapport de scan, qu’il réussisse ou non.
+2. Codex : refaire un passage avec un lien dans la phrase (« notre article sur [lien] explique… ») et une liste à puces. Si l’ordre est encore faux, coller le rapport de scan de cet écran : il montre si le lien est un bloc séparé (N) placé après le paragraphe.
+3. Codex : juger le nouveau surlignage en lecture (voile léger + barre sous la ligne) sur fond clair et sombre.
+4. Codex : vérifications 1.18.1 encore ouvertes (Edge : doublons et libellés du navigateur ; images ; glissement en mode sélection).
 
 ## Journal
 
+- 2026-12-18 Claude 1.18.2 (39) : correction d’une régression de la 1.18.1, cause probable du défaut bloquant Grok de 03:20. La règle « conteneur » écartait un paragraphe natif dont l’OCR avait déjà retiré les lignes (lignes « possédées ») : il ne restait que des fragments. Le bloc natif n’est maintenant écarté que si l’OCR n’a gardé aucune de ses lignes. Surlignage en lecture : voile 16 % + barre sous les mots, texte à plein contraste. Rapport de scan copiable (build debug). Liens et listes : pas de correctif à l’aveugle, en attente du rapport de scan. Tests, compilation et lint OK. Vérifié sur téléphone : non.
 - 2026-12-18 Codex — analyse vidéo Grok 1.18.1, 445 contrôles Java réussis sur la branche de travail. Les cas terrain ci-dessus restent à couvrir. Documentation seule, aucun APK livré.
 
 - 2026-12-18 Claude 1.18.1 (38) : fusion OCR/natif par recouvrement de mots (une seule copie par paragraphe) ; dans un navigateur, lecture de la seule surface web, OCR compris ; texte des images et libellés de boutons-icônes ignorés ; en mode sélection, le glissement est rejoué sur la page sans élan (le saut de 60 % reste en secours). Tests unitaires, lint et test émulateur CI verts. Vérifié sur téléphone : partiellement (retour global positif d'Armel).

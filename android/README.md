@@ -1,4 +1,4 @@
-# Vespr Vox Android — 1.18.1-dev
+# Vespr Vox Android — 1.18.2-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Vespr Vox utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -127,6 +127,12 @@ pas les essais sur Galaxy S25 Ultra / Android 16.
 La compilation récupère les sources de Kyutai épinglées dans pocket/build.sh et construit libfishpocket.so pour arm64-v8a. Le code Rust lit des fichiers locaux uniquement. Supertonic 3 utilise sherpa-onnx 2.0.4. Les empreintes des modèles sont dans VoiceFiles.java. Les notices et restrictions d’usage sont accessibles dans Voix → Licences et conditions. Version de test privée. Vérifier les obligations de redistribution avant toute publication.
 
 Vérifier sur téléphone le basculement entre les moteurs à 1× et 1,25×, la première lecture après installation en mode avion, les montants et les sigles, la pause en cours de chargement et les gestes de défilement. Les tests de bureau ne mesurent ni la consommation ni la latence sur Android.
+
+## Correctifs 1.18.2
+
+- Un paragraphe natif n’est plus écarté quand l’OCR a déjà retiré ses lignes visibles (régression 1.18.1 : paragraphe sauté).
+- Surlignage en lecture : voile léger et barre sous les mots, sans pâlir le texte.
+- Build debug : « Comparer le texte » affiche le rapport du dernier scan ; appui long pour le copier.
 
 ## Correctifs 1.18.1
 
