@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#F5F3EB</color>
+    <color name="vespr_teal">#1F5759</color>
+    <color name="vespr_tile">#EAE6DA</color>
+    <color name="vespr_monochrome">#000000</color>
+</resources>

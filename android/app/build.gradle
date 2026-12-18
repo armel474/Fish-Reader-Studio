@@ -10,11 +10,27 @@ android {
         applicationId "app.fishreadv2"
         minSdk 26
         targetSdk 34
-        versionCode 12
-        versionName "1.2.0"
+        versionCode 42
+        ndk { abiFilters "arm64-v8a" }
+        versionName "1.19.1-dev"
+    }
+
+    packaging {
+        resources {
+            merges += ['META-INF/LICENSE.txt','META-INF/NOTICE.txt','META-INF/LICENSE','META-INF/NOTICE']
+            excludes += ['META-INF/versions/9/OSGI-INF/MANIFEST.MF','META-INF/versions/9/module-info.class', 'META-INF/DEPENDENCIES']
+        }
+        jniLibs { useLegacyPackaging = true }
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     signingConfigs {
+        debug {
+            if (System.getenv("FISH_DEBUG_KEY")) storeFile file(System.getenv("FISH_DEBUG_KEY"))
+        }
         releaseConfig {
             def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
             def ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
@@ -31,6 +47,8 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix ".preview"
+            if (System.getenv("FISH_DEBUG_KEY")) signingConfig signingConfigs.debug
             minifyEnabled false
         }
         release {
@@ -49,5 +67,15 @@ android {
 }
 
 dependencies {
-    // Pure Android SDK framework implementation (no external runtime dependencies required)
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+    implementation 'org.jsoup:jsoup:1.18.3'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    testImplementation 'junit:junit:4.13.2' 
+    implementation 'org.apache.commons:commons-compress:1.27.1'
+    implementation files("libs/sherpa.aar")
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.1.21"
+    // Bundled Latin OCR model: recognition works offline from the first launch.
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
 }
+
+

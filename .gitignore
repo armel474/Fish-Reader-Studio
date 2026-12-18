@@ -5,3 +5,9 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Local signing material never goes to the public repository
+android/signing/
+*.jks
+*.keystore
+android/local.properties
