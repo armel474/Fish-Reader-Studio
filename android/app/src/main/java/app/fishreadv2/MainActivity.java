@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ReaderMetrics.init(this);
         setupEngine();
         selectedSection = savedInstanceState == null ? 0 : savedInstanceState.getInt("section", 0);
         draftText = savedInstanceState == null ? null : savedInstanceState.getString("draft");
@@ -318,7 +319,7 @@ public class MainActivity extends Activity {
             arrows.setChecked(prefs.getBoolean("show_arrows",true));
             arrows.setOnCheckedChangeListener((v,checked)->prefs.edit().putBoolean("show_arrows",checked).apply());
             stack(options,arrows,12);
-            stack(options,label("Après un scan, déplace les flèches où tu veux. En lecture, ↓ cherche la suite et ↑ permet de choisir un passage précédent. En pause, les deux flèches permettent de choisir une phrase.",14,palette.muted),4);
+            stack(options,label("Après un scan, déplace les flèches où tu veux. Les flèches déplacent la page sans interrompre la voix. Remonter désactive le défilement automatique. Pour changer de phrase, ouvre les commandes.",14,palette.muted),4);
             TextView sizeLabel=label("",15,palette.ink);
             stack(options,sizeLabel,14);
             android.widget.SeekBar sizeBar=new android.widget.SeekBar(this);
@@ -341,7 +342,23 @@ public class MainActivity extends Activity {
             swipe.setChecked(prefs.getBoolean("swipe_fallback",false));
             swipe.setOnCheckedChangeListener((v,checked)->prefs.edit().putBoolean("swipe_fallback",checked).apply());
             stack(options,swipe,12);
-            stack(options,label("Si Android refuse le défilement, Vespr Vox peut simuler un glissement dans la zone de lecture active. La distance dépend de l’application.",14,palette.muted),4);
+            stack(options,label("Si la page reste immobile, Vespr Vox peut tenter un seul glissement dans la zone de lecture, sur environ 60 % de sa hauteur.",14,palette.muted),4);
+            LinearLayout metrics=card(root,"Diagnostic de lecture");
+            android.widget.CheckBox collect=new android.widget.CheckBox(this);
+            collect.setText("Mesurer les scans, le défilement et le son");
+            collect.setTextColor(Color.parseColor(palette.ink));
+            collect.setChecked(prefs.getBoolean(ReaderMetrics.KEY,false));
+            stack(metrics,collect,8);
+            stack(metrics,label("64 dernières mesures en mémoire, sans texte ni image. Désactive cette option pour les effacer.",14,palette.muted),4);
+            TextView report=label(ReaderMetrics.report(),13,palette.ink);
+            report.setTextIsSelectable(true);
+            collect.setOnCheckedChangeListener((v,on)->{
+                prefs.edit().putBoolean(ReaderMetrics.KEY,on).apply();
+                ReaderMetrics.enable(on);
+                report.setText(ReaderMetrics.report());
+            });
+            stack(metrics,action("Actualiser les mesures",false,v->report.setText(ReaderMetrics.report())),10);
+            stack(metrics,report,8);
             LinearLayout privacy = card(root, "Confidentialité");
             stack(privacy, label("Vespr Vox analyse l’écran sur cet appareil et utilise des voix de synthèse hors ligne. Aucun compte requis.", 15, palette.muted), 8);
             stack(privacy, action("Accès à l’écran", false, v -> openAccessibilitySettings()), 12);

@@ -1,4 +1,4 @@
-# Vespr Vox Android — 1.16.1-dev
+# Vespr Vox Android — 1.17.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Vespr Vox utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -35,25 +35,18 @@ Dans Réglages, Taille de la bulle ajuste le bouton au repos de 28 à 56 dp. La 
 
 Le défilement assisté est proposé aux nouvelles installations. Les anciens réglages sont conservés. Deux flèches apparaissent par défaut dès la sélection d’un texte à l’écran, pendant la lecture et en pause, quel que soit le mode. On peut les déplacer et régler leur taille ou les masquer dans Réglages → Défilement. Elles ne concernent ni la bibliothèque ni le texte copié.
 
-En lecture, ↓ cherche la suite du passage chargé. ↑ suspend la lecture après un déplacement accepté et propose de choisir une phrase plus haut. En pause ou en sélection, les deux directions ouvrent une nouvelle sélection. L’appui long sur ↓ bascule le mode automatique pour la lecture en cours. En cas de refus par Android, le glissement de secours est facultatif. Seul un geste explicite permet de l’essayer dans une fenêtre sans zone de défilement déclarée.
+Pendant la lecture, ↑ remonte sans ouvrir la sélection et repasse en mode assisté. ↓ cherche la suite. Les phrases déjà chargées restent dans la file. Les deux flèches restent visibles pendant le contrôle du déplacement, avec une courte désactivation pour éviter un double appui. En sélection, les cadres sont recalculés après le déplacement. En pause, les commandes conservent la position audio. Pour redémarrer ailleurs, choisir une phrase via les commandes.
 
 - Écran visible conserve la lecture chargée. Un appui explicite sur ↓ pendant la lecture active le suivi pour la session.
-- Suivi manuel ajoute la suite après un défilement de l’utilisateur.
-- Défilement assisté attend un geste ou une pression sur ↓ avant de rechercher la suite.
-- Lecture automatique cherche la suite lorsqu’il reste deux phrases, d’abord dans le texte accessible puis par défilement Android. Si une zone défilable sûre refuse l’action et si l’option est activée, un glissement simulé de 64 % est tenté.
+- Suivi manuel et défilement assisté recherchent la suite après le déplacement.
+- Lecture automatique cherche la suite à trois phrases de la fin, dans le texte accessible puis par défilement Android. Maintenir ↓ pendant la lecture pour activer ou désactiver ce mode.
+- Le déplacement Android dépend de l’application. Avec le glissement de secours activé, un refus ou une immobilité confirmée permet un seul geste de 60 % de la zone utilisable. Aucun second geste en cas de déplacement incertain.
+- Un raccord ambigu coupe les avances automatiques et laisse finir le texte chargé. Une phrase visible peut retrouver sa surbrillance sans être ajoutée une seconde fois. Une fenêtre sans identifiant permet un scan ponctuel, sans déplacement piloté.
+- Réglages → Diagnostic de lecture active un historique local de 64 événements en mémoire. Les mesures distinguent scan, déplacement, raccord, synthèse, attente de page et tampon vide. Aucune image, phrase ou identité d’application ne figure dans ce diagnostic.
 
-Le suivi conserve le son déjà préparé. Un rapprochement ambigu ou une page répétée suspend les avances. Une sélection est proposée après le dernier extrait si la capture est exploitable. Les mesures locales de durée de synthèse et de manque de données audio sont disponibles sous VesprAudio en mode debug, sans texte lu.
+Un changement d'application ou de fenêtre ferme la session. Les volets système temporaires suspendent les captures. Android ne distingue pas toujours deux documents de même titre dans une même fenêtre. Utiliser Nouveau scan en cas de doute.
 
-Pause et Stop désarment le suivi. Un changement d'application ou de fenêtre ferme
-la session ; revenir n'entraîne pas de reprise automatique. Les fenêtres de menu
-propres à Vespr Vox sont distinguées de son écran principal.
-
-**Limite à tester :** Android n'expose pas d'identifiant de document universel.
-Deux documents ouverts dans une même fenêtre avec un titre identique peuvent
-être indiscernables. Dans ce cas, utiliser Nouveau scan. Si aucune métadonnée de
-fenêtre n'est accessible, le scan OCR manuel reste possible mais le suivi n'est
-pas armé. Le rapprochement OCR est conservateur et peut relire une phrase dont
-la segmentation a changé ; il ne doit pas supprimer un passage incertain.
+Le test Android de `tests/device` utilise un émulateur jetable et une autre application qui affiche un article synthétique. Il remplace uniquement la génération des échantillons de parole par du silence dans une copie distincte de l’application. Les commandes, l’accessibilité, la capture et la file audio utilisent le code Android. Cette copie ne doit jamais être distribuée.
 
 ## Interface et traitement local
 

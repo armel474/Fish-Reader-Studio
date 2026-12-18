@@ -28,6 +28,11 @@ final class ScreenPolicy {
             boolean containsAnchor,boolean containsCentre,boolean explicit){
         if(width<screenWidth/3 || height<screenHeight/4) return 0;
         if(!containsAnchor && !(explicit && containsCentre)) return 0;
-        return (long)width*height+(containsAnchor?(long)screenWidth*screenHeight:0);
+        long area=(long)screenWidth*screenHeight;
+        // Prefer the article viewport inside a larger, also scrollable browser shell.
+        long weight=containsAnchor?4:0;
+        if(containsCentre) weight+=2;
+        if(width>=screenWidth/2 && height>=screenHeight/2) weight++;
+        return (weight+1)*area-Math.min(area,(long)width*height);
     }
 }

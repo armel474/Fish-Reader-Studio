@@ -32,7 +32,7 @@ final class AdvanceButton extends LinearLayout {
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER_HORIZONTAL);
         up=arrow(previous);
-        up.setContentDescription("Remonter et choisir une phrase");
+        up.setContentDescription("Remonter dans le texte");
         View divider=new View(context);
         divider.setBackgroundColor(0x88F5F3EB);
         addView(divider,new LayoutParams(dp(18),dp(1)));
@@ -73,7 +73,7 @@ final class AdvanceButton extends LinearLayout {
         setBackground(new InsetDrawable(pill,(size-diameter)/2));
         setPadding(0,0,0,0);
         down.setLongClickable(playing);
-        down.setContentDescription(!playing?"Descendre et choisir une phrase":
+        down.setContentDescription(!playing?"Descendre dans le texte":
                 auto?"Avancer, maintenir pour désactiver le défilement automatique":
                 "Avancer, maintenir pour activer le défilement automatique");
         up.setEnabled(!busy);

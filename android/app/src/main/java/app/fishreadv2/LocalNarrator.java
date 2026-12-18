@@ -123,6 +123,7 @@ final class LocalNarrator {
                 if (audio == null) {
                     long started=android.os.SystemClock.elapsedRealtime();
                     GeneratedAudio raw = synthesize(voice,text,token);
+                    ReaderMetrics.record(ReaderMetrics.Event.SYNTH,ReaderMetrics.now()-started);
                     if(BuildConfig.DEBUG) android.util.Log.d("VesprAudio","synthesisMs="
                             +(android.os.SystemClock.elapsedRealtime()-started)+" audioMs="
                             +1000L*raw.getSamples().length/raw.getSampleRate());
@@ -170,6 +171,7 @@ final class LocalNarrator {
             if (audio.getSamples().length==0 || track.getSampleRate()!=hz) throw new IllegalStateException();
             if (clips.isEmpty()) {
                 lastProgress=android.os.SystemClock.uptimeMillis();
+                if(emptySince!=0) ReaderMetrics.record(ReaderMetrics.Event.GAP,lastProgress-emptySince);
                 if (BuildConfig.DEBUG && emptySince!=0) android.util.Log.d("VesprAudio","bufferGapMs="+(lastProgress-emptySince));
                 emptySince=0;
             }

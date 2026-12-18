@@ -62,3 +62,5 @@ java -cp "$test_output" app.fishreadv2.PageFollowTest
 java com.sun.tools.javac.Main -d "$test_output" \
   "$project_root/app/src/main/java/app/fishreadv2/ScreenPolicy.java" "$project_root/tests/ScreenPolicyTest.java"
 java -cp "$test_output" app.fishreadv2.ScreenPolicyTest
+java com.sun.tools.javac.Main -cp "$test_output" -d "$test_output" "$project_root/app/src/main/java/app/fishreadv2/Viewport.java" "$project_root/tests/ViewportTest.java"
+java -cp "$test_output" app.fishreadv2.ViewportTest

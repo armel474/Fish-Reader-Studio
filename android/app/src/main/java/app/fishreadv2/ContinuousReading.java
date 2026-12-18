@@ -41,6 +41,9 @@ final class ContinuousReading {
         for(int j=0;j<n;j++){
             String a=old.get(old.size()-n+j), b=page.get(pos+j);
             if(a.equals(b)) continue;
+            // One clipped final letter, only after five exact words. Never change a number.
+            if(j==n-1 && n>=6 && differences==0 && a.length()>=4 && b.length()==a.length()+1
+                    && b.startsWith(a) && b.matches("\\p{L}+")) continue;
             if(n<7 || a.length()<4 || a.length()!=b.length() || j==n-1) return false;
             for(int k=0;k<a.length();k++){
                 if(a.charAt(k)==b.charAt(k)) continue;
@@ -82,6 +85,18 @@ final class ContinuousReading {
             }
         }
         return null;
+    }
+
+    static Cut screenContinuation(List<String> loaded,List<String> page){
+        if(loaded.isEmpty()) return null;
+        String last=loaded.get(loaded.size()-1);
+        // A separately labelled control can be attached to a line at the bottom edge.
+        String body=last.replaceFirst("(?u)\\s+(?:Partager|Copier le lien|Voir plus)$","");
+        if(!body.equals(last) && body.length()>=24){
+            loaded=new ArrayList<>(loaded);
+            loaded.set(loaded.size()-1,body);
+        }
+        return continuation(loaded,page);
     }
 
     private final Set<String> pages=new HashSet<>();

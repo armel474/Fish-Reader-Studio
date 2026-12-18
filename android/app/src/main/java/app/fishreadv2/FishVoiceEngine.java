@@ -126,6 +126,8 @@ public class FishVoiceEngine {
         return "Phrase captée\n"+currentText()+"\n\nEnvoyé à "+selectedVoice.label+"\n"+spoken(currentIndex);
     }
 
+    String phraseAt(int index) { return index<0 || index>=sentences.length ? "" : sentences[index]; }
+
     String currentText() { return currentIndex<sentences.length ? sentences[currentIndex] : ""; }
 
     public int getCurrentIndex() {

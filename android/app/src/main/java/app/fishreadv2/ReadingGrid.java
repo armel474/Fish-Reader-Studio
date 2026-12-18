@@ -7,7 +7,7 @@ import java.util.List;
 /** Recognize repeated aligned short cells, including an optional empty corner. */
 final class ReadingGrid {
     static final class Row {
-        int top, bottom, left, right;
+        int top, bottom, left, right, headerTop;
         String text;
         final List<SentenceMap.Box> cells=new ArrayList<>();
         void add(SentenceMap.Box box) {
@@ -36,13 +36,20 @@ final class ReadingGrid {
         for (int i=0;i+2<bands.size();i++) {
             Row header=bands.get(i), first=bands.get(i+1);
             int n=first.cells.size(), offset=n-header.cells.size();
-            if (n<3 || n>8 || offset<0 || offset>1 || !first.matches(header,offset,tolerance)
+            if (n<2 || n>8 || (n==2 && offset!=0) || offset<0 || offset>1 || !first.matches(header,offset,tolerance)
                     || !bands.get(i+2).matches(first,0,tolerance)) continue;
             int end=i+1;
             while (end+1<bands.size() && bands.get(end+1).matches(bands.get(end),0,tolerance)) end++;
             boolean valid=true;
             for (int k=i;k<=end;k++) for (SentenceMap.Box b:bands.get(k).cells)
                 if (b.text.length()>44 || b.text.isEmpty()) valid=false;
+            // Two-column prose and forms must not be mistaken for a table.
+            if(n==2) for(int k=i;k<=end;k++){
+                Row row=bands.get(k);
+                SentenceMap.Box left=row.cells.get(0),right=row.cells.get(1);
+                if(left.right+tolerance/2>right.left || right.text.length()>30
+                        || left.text.endsWith(".") || right.text.endsWith(".")) valid=false;
+            }
             if (!valid) continue;
             for (int k=i+1;k<=end;k++) {
                 Row row=bands.get(k);
@@ -50,7 +57,7 @@ final class ReadingGrid {
                 for (int c=1;c<n;c++) s.append(c==1?" : ":" ; ").append(header.cells.get(c-offset).text)
                         .append(", ").append(row.cells.get(c).text);
                 row.text=s.toString();
-                if (k==i+1) row.top=header.top;
+                row.headerTop=k==i+1?header.top:row.top;
                 result.add(row);
             }
             i=end;

@@ -46,6 +46,7 @@ public class FishAccessibilityService extends AccessibilityService {
         public final String text;
         public final Rect bounds;
         public final List<String> sentences;
+        final List<SentenceMap.Box> cells=new ArrayList<>();
         final List<SentenceMap.Box> words = new ArrayList<>();
 
         public ScreenBlock(String text, Rect bounds, List<String> sentences) {
@@ -130,6 +131,7 @@ public class FishAccessibilityService extends AccessibilityService {
         if (ReaderNavigation.systemPanel(pkg)) return;
         if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 && (!getPackageName().equals(pkg) || (MainActivity.visible || BookActivity.visible))) lastForegroundPackage = pkg;
+        if (eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED && !documentScroll(event)) return;
         if (screenListener != null && (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 || eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED)) {
             screenListener.onScreenChanged(pkg, eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED);
@@ -228,6 +230,18 @@ public class FishAccessibilityService extends AccessibilityService {
         }
         if (ocrScanner != null) ocrScanner.close();
         super.onDestroy();
+    }
+
+    private boolean documentScroll(AccessibilityEvent event){
+        if(android.os.Build.VERSION.SDK_INT>=28 && event.getScrollDeltaY()==0 && event.getScrollDeltaX()!=0)return false;
+        AccessibilityNodeInfo node=event.getSource();
+        if(node==null)return true;
+        try{
+            Rect r=new Rect();
+            node.getBoundsInScreen(r);
+            android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
+            return !node.isPassword() && (r.isEmpty() || r.width()>=dm.widthPixels/3 && r.height()>=dm.heightPixels/4);
+        }finally{ node.recycle(); }
     }
 
     public List<ScreenBlock> captureStructuredScreenBlocks() {
@@ -351,13 +365,15 @@ public class FishAccessibilityService extends AccessibilityService {
         }
     }
 
-    boolean scrollContent(Rect anchor,String scope,boolean forward,boolean explicit) {
-        if (scope.isEmpty() || systemPanelVisible() || !scope.equals(getDocumentScope())) return false;
+    enum Request { REFUSED, NATIVE, GESTURE }
+
+    Request scrollContent(Rect anchor,String scope,boolean forward,boolean explicit,boolean gestureOnly) {
+        if (scope.isEmpty() || systemPanelVisible() || !scope.equals(getDocumentScope())) return Request.REFUSED;
         AccessibilityNodeInfo root=findApplicationRoot();
-        if(root==null) return false;
+        if(root==null) return Request.REFUSED;
         List<AccessibilityNodeInfo> candidates=new ArrayList<>();
         try {
-            if(root.isPassword() || !scope.startsWith(root.getPackageName()+"|"+root.getWindowId()+"|")) return false;
+            if(root.isPassword() || !scope.startsWith(root.getPackageName()+"|"+root.getWindowId()+"|")) return Request.REFUSED;
             AccessibilityNodeInfo.AccessibilityAction direction=forward?
                     AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN:
                     AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP;
@@ -368,7 +384,7 @@ public class FishAccessibilityService extends AccessibilityService {
             android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
             Rect r=new Rect(),window=new Rect();
             root.getBoundsInScreen(window);
-            if(!window.intersect(0,0,dm.widthPixels,dm.heightPixels)) return false;
+            if(!window.intersect(0,0,dm.widthPixels,dm.heightPixels)) return Request.REFUSED;
             AccessibilityNodeInfo best=null;
             long largest=0;
             for(AccessibilityNodeInfo node:candidates) {
@@ -379,29 +395,32 @@ public class FishAccessibilityService extends AccessibilityService {
                         r.contains(window.centerX(),window.centerY()),explicit);
                 if(score>largest) { largest=score; best=node; }
             }
-            if(systemPanelVisible() || !scope.equals(getDocumentScope())) return false;
+            if(systemPanelVisible() || !scope.equals(getDocumentScope())) return Request.REFUSED;
             if(best!=null){
-                if(offers(best,direction) && best.performAction(direction.getId())) return true;
-                if((offers(best,generic) || best.isScrollable()) && best.performAction(generic.getId())) return true;
+                if(!gestureOnly && offers(best,direction) && best.performAction(direction.getId())) return Request.NATIVE;
+                if(!gestureOnly && (offers(best,generic) || best.isScrollable()) && best.performAction(generic.getId())) return Request.NATIVE;
                 best.getBoundsInScreen(r);
-                if(!r.intersect(window)) return false;
+                if(!r.intersect(window)) return Request.REFUSED;
             } else {
                 // Some PDF and web renderers expose only a single drawing surface.
-                if(!explicit || root.isEditable()) return false;
+                if(!explicit || root.isEditable()) return Request.REFUSED;
                 r.set(window);
             }
             if(!getSharedPreferences("fish_reader_prefs",MODE_PRIVATE).getBoolean("swipe_fallback",false)
-                    || systemPanelVisible() || !scope.equals(getDocumentScope())) return false;
+                    || systemPanelVisible() || !scope.equals(getDocumentScope())) return Request.REFUSED;
+            if(root.isEditable()) return Request.REFUSED;
             int margin=Math.round(48*dm.density);
             if(!r.intersect(margin,margin,dm.widthPixels-margin,dm.heightPixels-margin)
-                    || r.height()<margin*3 || r.width()<margin*2) return false;
+                    || r.height()<margin*3 || r.width()<margin*2) return Request.REFUSED;
             android.graphics.Path path=new android.graphics.Path();
-            path.moveTo(r.centerX(),r.top+(forward?.82f:.18f)*r.height());
-            path.lineTo(r.centerX(),r.top+(forward?.18f:.82f)*r.height());
+            path.moveTo(r.centerX(),r.top+(forward?.8f:.2f)*r.height());
+            path.lineTo(r.centerX(),r.top+(forward?.2f:.8f)*r.height());
             android.accessibilityservice.GestureDescription gesture=new android.accessibilityservice.GestureDescription.Builder()
                     .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(path,0,450)).build();
-            return dispatchGesture(gesture,null,null);
-        } catch(RuntimeException stale) { return false; }
+            if(!dispatchGesture(gesture,null,null)) return Request.REFUSED;
+            ReaderMetrics.record(ReaderMetrics.Event.SWIPE);
+            return Request.GESTURE;
+        } catch(RuntimeException stale) { return Request.REFUSED; }
         finally {
             for(AccessibilityNodeInfo n:candidates) n.recycle();
             root.recycle();
@@ -475,7 +494,7 @@ public class FishAccessibilityService extends AccessibilityService {
                 ScreenBlock previous = result.get(index);
                 Rect a = previous.bounds, b = block.bounds;
                 int gap = b.top-a.bottom;
-                if (gap >= -2*density && gap <= 7*density && Math.abs(a.left-b.left) <= 10*density
+                if (previous.cells.isEmpty() && block.cells.isEmpty() && gap >= -2*density && gap <= 7*density && Math.abs(a.left-b.left) <= 10*density
                         && b.right > a.left && a.right > b.left
                         && SpeechText.continues(previous.text, block.text)) {
                     String combined = SpeechText.join(previous.text, block.text);
@@ -499,15 +518,19 @@ public class FishAccessibilityService extends AccessibilityService {
         if (rows.isEmpty()) return;
         // Never remove a paragraph extending outside the detected grid.
         Rect grid=new Rect();
-        for (ReadingGrid.Row row:rows) grid.union(row.left,row.top,row.right,row.bottom);
+        for (ReadingGrid.Row row:rows) grid.union(row.left,row.headerTop,row.right,row.bottom);
         grid.inset(-Math.round(4*density),-Math.round(4*density));
         for (ScreenBlock b:blocks) if (Rect.intersects(grid,b.bounds) && !grid.contains(b.bounds)) return;
         for (ReadingGrid.Row row:rows) {
-            Rect bounds=new Rect(row.left,row.top,row.right,row.bottom);
+            Rect bounds=new Rect(row.left,row.headerTop,row.right,row.bottom);
             blocks.removeIf(b->Rect.intersects(bounds,b.bounds));
         }
-        for (ReadingGrid.Row row:rows)
-            blocks.add(new ScreenBlock(row.text,new Rect(row.left,row.top,row.right,row.bottom),SpeechText.split(row.text)));
+        for (ReadingGrid.Row row:rows) {
+            ScreenBlock data=new ScreenBlock(row.text,new Rect(row.left,row.top,row.right,row.bottom),
+                    java.util.Collections.singletonList(row.text));
+            data.cells.addAll(row.cells);
+            blocks.add(data);
+        }
     }
 
     // Reuse exact native spelling inside the visible OCR span of a large editor node.
@@ -531,7 +554,21 @@ public class FishAccessibilityService extends AccessibilityService {
         }
     }
 
-    public void captureScreen(CaptureCallback callback) {
+    public void captureScreen(CaptureCallback target) {
+        long start=ReaderMetrics.now();
+        captureContent(new CaptureCallback(){
+            public void onCaptured(List<ScreenBlock> blocks){
+                ReaderMetrics.record(ReaderMetrics.Event.SCAN,ReaderMetrics.now()-start);
+                target.onCaptured(blocks);
+            }
+            public void onFailure(String error){
+                ReaderMetrics.record(ReaderMetrics.Event.FAILED);
+                target.onFailure(error);
+            }
+        });
+    }
+
+    private void captureContent(CaptureCallback callback) {
         if (systemPanelVisible() || ReaderNavigation.systemPanel(getForegroundPackage())) {
             callback.onFailure("Ferme le volet système avant de scanner.");
             return;
@@ -558,7 +595,16 @@ public class FishAccessibilityService extends AccessibilityService {
         ocrScanner.capture(nativeBlocks,new CaptureCallback(){
             public void onCaptured(List<ScreenBlock> visual){
                 recoverNative(visual,blocks);
-                visual.addAll(nativeBlocks);
+                // A native hyperlink and an OCR paragraph can describe the same words.
+                for(ScreenBlock nativeBlock:nativeBlocks){
+                    boolean included=false;
+                    for(ScreenBlock v:visual){
+                        if(!Rect.intersects(nativeBlock.bounds,v.bounds)) continue;
+                        String key=SentenceMap.key(nativeBlock.text);
+                        if(key.length()>=6 && SentenceMap.key(v.text).contains(key)){included=true;break;}
+                    }
+                    if(!included) visual.add(nativeBlock);
+                }
                 visual.sort(Comparator.comparingInt((ScreenBlock b)->b.bounds.top)
                         .thenComparingInt(b->b.bounds.left));
                 callback.onCaptured(reflow(visual,dm.density));
@@ -696,7 +742,7 @@ public class FishAccessibilityService extends AccessibilityService {
                     handled = true;
                     break;
                 }
-                if (normCand.contains(normExist) && normCand.length() > normExist.length() + 15) {
+                if (normCand.contains(normExist) && normCand.length() > normExist.length()) {
                     deduped.set(j, candidate);
                     handled = true;
                     break;

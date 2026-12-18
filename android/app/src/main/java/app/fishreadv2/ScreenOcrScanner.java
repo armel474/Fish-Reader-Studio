@@ -110,7 +110,11 @@ final class ScreenOcrScanner {
                                 }
                                 FishAccessibilityService.ScreenBlock owner=null;
                                 for(FishAccessibilityService.ScreenBlock b:nativeBlocks){
-                                    if(overlaps(r,b.bounds)){ owner=b; break; }
+                                    if(!overlaps(r,b.bounds)) continue;
+                                    String lineKey=SentenceMap.key(line.getText());
+                                    if(!b.cells.isEmpty() || SentenceMap.key(b.text).contains(lineKey)){
+                                        owner=b; break;
+                                    }
                                 }
                                 if(owner!=null){
                                     append(blocks,pending);
