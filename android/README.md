@@ -1,4 +1,4 @@
-# Vespr Vox Android — 1.18.3-dev
+# Vespr Vox Android — 1.19.0-dev
 
 Application personnelle hors ligne, sans compte, dérivée des sources Java du
 projet `app.fishreadv2`. La version debug Vespr Vox utilise le suffixe .preview pour cohabiter avec la 1.5, avec ses propres autorisations et préférences. La branche de travail est
@@ -127,6 +127,14 @@ pas les essais sur Galaxy S25 Ultra / Android 16.
 La compilation récupère les sources de Kyutai épinglées dans pocket/build.sh et construit libfishpocket.so pour arm64-v8a. Le code Rust lit des fichiers locaux uniquement. Supertonic 3 utilise sherpa-onnx 2.0.4. Les empreintes des modèles sont dans VoiceFiles.java. Les notices et restrictions d’usage sont accessibles dans Voix → Licences et conditions. Version de test privée. Vérifier les obligations de redistribution avant toute publication.
 
 Vérifier sur téléphone le basculement entre les moteurs à 1× et 1,25×, la première lecture après installation en mode avion, les montants et les sigles, la pause en cours de chargement et les gestes de défilement. Les tests de bureau ne mesurent ni la consommation ni la latence sur Android.
+
+## Nouveautés 1.19.0 — écouteurs et écran éteint en lecture d’écran
+
+- Boutons des écouteurs : lecture/pause ; suivant et précédent passent d’une phrase. Écouteur filaire : un appui = pause/lecture, deux = phrase suivante.
+- Pause automatique quand les écouteurs sont débranchés ou déconnectés, et pendant un appel ou une autre lecture audio. La reprise se fait à la main.
+- Écran éteint : la lecture continue jusqu’à la fin du texte déjà chargé. Android ne permet ni de lire ni de faire défiler un écran verrouillé : pour un long article écran éteint, partager le lien vers Vespr Vox (bibliothèque).
+- Commandes sur l’écran de verrouillage et dans le volet des notifications pendant une lecture.
+- Les commandes des écouteurs n’agissent que sur une lecture chargée et ne lancent jamais de scan.
 
 ## Correctifs 1.18.3
 
