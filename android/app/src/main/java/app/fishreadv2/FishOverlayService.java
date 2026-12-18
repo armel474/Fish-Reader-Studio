@@ -829,7 +829,7 @@ public class FishOverlayService extends Service {
         long delay=commanded?(gestureTried?680:470):350;
         mainHandler.postDelayed(pendingScrollScan,delay);
         timeout=()->{ if(!systemSurface) failedPage(token); };
-        mainHandler.postDelayed(timeout,8000);
+        mainHandler.postDelayed(timeout,15000);
     }
 
     private void matchPage(int token,FishAccessibilityService svc,List<FishAccessibilityService.ScreenBlock> blocks){
@@ -1000,7 +1000,7 @@ public class FishOverlayService extends Service {
         }, 180L);
         mainHandler.postDelayed(() -> {
             if (!destroyed && scanSession.complete(token)) showScanFailure("Le scan a pris trop de temps. Réessayez.");
-        }, 10000L);
+        }, 20000L);
     }
 
 

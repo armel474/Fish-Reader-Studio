@@ -12,6 +12,10 @@ final class ScreenPolicy {
                 || name.equals("bottom_navigation") || name.equals("toolbar_title");
     }
 
+    static boolean densePage(int count,int coverage,int height){
+        return count>=5 && height>0 && coverage>=height*2/3;
+    }
+
     static boolean promotion(String value){
         String lower=value.toLowerCase(Locale.ROOT);
         return lower.length()<125 && (lower.contains("essayez le résumé génératif")

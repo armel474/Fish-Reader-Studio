@@ -5,7 +5,7 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d "\r")" = 1
 logs(){ adb logcat -d -s VesprDevice:I VesprFixture:I AndroidRuntime:E; }
 trap 'logs; adb shell dumpsys window windows | grep -E "mCurrentFocus|mFrame=" | tail -20 || true' EXIT
 await_log(){
-  for i in $(seq 1 35); do
+  for i in $(seq 1 50); do
     if logs | grep -q "$1"; then return; fi
     sleep 0.5
   done
@@ -28,6 +28,7 @@ sleep 2
 adb logcat -c
 adb shell input tap 661 528
 await_log 'SCAN '
+await_log 'UP '
 sleep 1
 adb shell input tap 145 585
 await_log 'audio true'

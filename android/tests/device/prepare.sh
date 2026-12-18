@@ -18,7 +18,7 @@ edit(Path("app/build.gradle"),'".preview"','".devicecheck"')
 edit(j/'MainActivity.java','if(savedInstanceState==null)handleIncomingShareOrProcessText(getIntent());','startFloatingBubbleNow(false);')
 edit(j/'VoicePacks.java','return VoiceFiles.ready(dir(c),pocket);','return true;')
 p=j/'LocalNarrator.java'
-edit(p,'boolean pocket=voice.startsWith("pocket-");','if(token==generation) return new GeneratedAudio(new float[240000],24000); boolean pocket=voice.startsWith("pocket-");')
+edit(p,'boolean pocket=voice.startsWith("pocket-");','if(token==generation) return new GeneratedAudio(new float[480000],24000); boolean pocket=voice.startsWith("pocket-");')
 edit(j/'ReaderMetrics.java','if(!enabled)return;', 'android.util.Log.i("VesprDevice",event.name()+" "+value); if(!enabled)return;')
 edit(j/'AdvanceButton.java','down.setEnabled(!busy);',"""down.setEnabled(!busy);
         if(!busy)postDelayed(()->{

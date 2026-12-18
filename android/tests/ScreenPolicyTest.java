@@ -22,6 +22,11 @@ public class ScreenPolicyTest {
         check(ScreenPolicy.scrollScore(150,1200,900,1600,true,true,true)==0);
         check(ScreenPolicy.scrollScore(800,900,900,1600,true,false,false)>
                 ScreenPolicy.scrollScore(900,1600,900,1600,false,true,true));
+        check(ScreenPolicy.densePage(10,1250,1560));
+        check(!ScreenPolicy.densePage(2,1530,1560));
+        check(!ScreenPolicy.densePage(5,230,1560));
+        check(ScreenPolicy.scrollScore(640,1250,720,1560,true,true,true)>
+                ScreenPolicy.scrollScore(720,1450,720,1560,true,true,true));
         System.out.println(checks+" screen recognition and scrolling checks passed");
     }
 }

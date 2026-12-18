@@ -597,8 +597,30 @@ public class FishAccessibilityService extends AccessibilityService {
         // A PDF surface can expose just its toolbar. Check uncovered lines even
         // when Android has already supplied some text for this window.
         if (ocrScanner == null) ocrScanner = new ScreenOcrScanner(this);
+        // A cold recognizer must not strand a complete accessibility page. Only
+        // use this fallback if the text spans the viewport, never for a lone toolbar.
+        Rect span=new Rect();
+        for(ScreenBlock b:nativeBlocks) span.union(b.bounds);
+        ScanSession result=new ScanSession();
+        long token=result.begin();
+        if(ScreenPolicy.densePage(nativeBlocks.size(),span.height(),dm.heightPixels)){
+            new android.os.Handler(getMainLooper()).postDelayed(()->{
+                if(!result.isCurrent(token) || systemPanelVisible()) return;
+                List<ScreenBlock> copy=new ArrayList<>();
+                for(ScreenBlock b:nativeBlocks){
+                    ScreenBlock fresh=new ScreenBlock(b.text,b.bounds,b.sentences);
+                    fresh.cells.addAll(b.cells);
+                    copy.add(fresh);
+                }
+                if(result.complete(token)){
+                    ReaderMetrics.record(ReaderMetrics.Event.NATIVE);
+                    callback.onCaptured(copy);
+                }
+            },1700L);
+        }
         ocrScanner.capture(nativeBlocks,new CaptureCallback(){
             public void onCaptured(List<ScreenBlock> visual){
+                if(!result.complete(token)) return;
                 recoverNative(visual,blocks);
                 // A native hyperlink and an OCR paragraph can describe the same words.
                 for(ScreenBlock nativeBlock:nativeBlocks){
@@ -615,6 +637,7 @@ public class FishAccessibilityService extends AccessibilityService {
                 callback.onCaptured(reflow(visual,dm.density));
             }
             public void onFailure(String message){
+                if(!result.complete(token))return;
                 if(nativeBlocks.isEmpty() || systemPanelVisible()) callback.onFailure(message);
                 else callback.onCaptured(nativeBlocks);
             }
