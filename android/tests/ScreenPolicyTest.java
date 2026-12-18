@@ -44,6 +44,18 @@ public class ScreenPolicyTest {
         check(!ScreenPolicy.hiddenContainer(60,10,50));
         check(ScreenPolicy.hiddenContainer(400,10,0));
         check(!ScreenPolicy.hiddenContainer(40,10,0));
+        // 1.18.3: table header "Priorité" (left) is read before "Entreprise" (right, 4 px higher).
+        int[] order=ScreenPolicy.readingOrder(new int[]{500,504,560,564},new int[]{540,544,600,604},new int[]{600,40,600,40});
+        check(order[0]==1 && order[1]==0 && order[2]==3 && order[3]==2);
+        // A link inside a tall paragraph is not pulled into a row.
+        check(!ScreenPolicy.sameRow(100,400,200,240));
+        // Stacked paragraphs keep their vertical order.
+        order=ScreenPolicy.readingOrder(new int[]{100,300},new int[]{280,480},new int[]{60,40});
+        check(order[0]==0 && order[1]==1);
+        check(ScreenPolicy.composerPrompt("Envoyer un message à Manus"));
+        check(ScreenPolicy.composerPrompt("Ask anything"));
+        check(!ScreenPolicy.composerPrompt("Envoyer un message clair à vos clients demande de la préparation et du temps."));
+        check(!ScreenPolicy.composerPrompt("Demandez à votre comptable"));
         System.out.println(checks+" screen recognition and scrolling checks passed");
     }
 }

@@ -12,14 +12,29 @@ Fichier d'échange entre Claude et Codex. Le lire avant toute session, le mettre
 
 ## État
 
-- Installé sur le Galaxy S25 Ultra : 1.18.1-dev (versionCode 38), package `app.fishreadv2.preview`.
-- Livré, à installer : 1.18.2-dev (versionCode 39).
-- Prochain versionCode libre : 40.
-- À qui la main : Codex (tests terrain de la 1.18.2).
+- Version précédente sur le Galaxy S25 Ultra : 1.18.1-dev (versionCode 38), package `app.fishreadv2.preview`.
+- Test terrain communiqué pour la 1.18.2-dev (versionCode 39), numéro non visible dans la capture.
+- Livré, à installer : 1.18.3-dev (versionCode 40).
+- Prochain versionCode libre : 41.
+- À qui la main : Codex (tests terrain de la 1.18.3).
 
 ## Observations terrain (dernier test)
 
 Format : `[date] [app testée] Attendu : … / Obtenu : … / Gravité : bloquant | gênant | mineur`
+
+### 1.18.2 — capture vidéo du 18 décembre, durée 04:38
+
+Version indiquée par le testeur. Comparaison image et audio, sans accès à la file interne. La capture montre plusieurs applications. Seuls les libellés génériques utiles à la reproduction sont repris ici.
+
+- [2026-12-18] [Manus, 03:54–04:02] Attendu — ignorer le champ de saisie fixe au bas de la fenêtre. Obtenu — après les en-têtes du tableau, la voix prononce « Envoyer un message à Manus », texte indicatif du champ visible. Gravité — gênant. Vérifier les deux chemins, arbre Android et OCR. Exclure la zone du compositeur et ses enfants, tout en conservant cette phrase si elle appartient au corps d’un article.
+- [2026-12-18] [Manus, 03:54–04:02] Attendu — tableau de deux colonnes lu de gauche à droite puis ligne par ligne. Obtenu — « Entreprise » puis « Priorité » alors que la colonne Priorité est à gauche. La première tentative de « Priorité » est interrompue pendant un changement de vitesse. Les deux lignes visibles ne sont pas entendues avant le champ de saisie et l’arrêt. Gravité — gênant. Refaire à vitesse fixe avec deux lignes factices dont la seconde colonne est un lien, puis répéter avec un changement de vitesse. Comparer les blocs du rapport et la file audio avant de conclure à une perte de données.
+- [2026-12-18] [Article, 00:01–00:53] Le paragraphe après le premier intertitre est lu jusqu’au bout malgré le déplacement. La source arrive avant la liste, les trois critères sont énoncés dans l’ordre. Résultat encourageant, le cas Grok précis de 1.18.1 reste à rejouer.
+- [2026-12-18] [Edge, 01:18–01:48] La voix passe du titre au texte puis à l’étape suivante. Aucun libellé d’onglet ni paragraphe entier répété entendu dans cet extrait. Le lien court est lu à sa place. Le test ne couvre pas toutes les pages ni les images décrites.
+- [2026-12-18] [Affichage] Sur fond clair, voile turquoise assez marqué en début de clip (00:13), puis traits fins lisibles dans Edge (01:38). Sur fond sombre dans Manus (03:14 et 04:31), texte clair lisible et soulignement visible. La pilule de droite recouvre parfois des fins de lignes, notamment le titre dans Edge vers 01:20. Gravité — mineur. Tester un ancrage dans la marge.
+
+Le bouton « Comparer le texte » apparaît, mais aucun rapport de scan exploitable n’est visible. Les sources N/O/M/G ne peuvent pas être déduites de la vidéo. Le glissement en mode sélection reste à mesurer.
+
+### Historique 1.18.1
 
 - 2026-12-18 Armel : 1.18.1 installée par-dessus la 1.18.0, « ça marche plutôt bien ». Détail par correctif pas encore rapporté.
 
@@ -41,14 +56,18 @@ Comparaison de l’écran et de l’audio. Repères en minutes et secondes depui
 
 ## À faire (prochain agent)
 
-Nouveau en 1.18.2 (build debug) : dans le panneau des commandes, le bouton « Comparer le texte » affiche aussi le rapport du dernier scan (blocs dans l’ordre de lecture, source N natif / O OCR / M mixte / G grille, position y, début du texte). **Appui long : le rapport est copié dans le presse-papiers.** Le coller tel quel dans les observations ci-dessus. C’est la donnée qui manquait pour trancher les cas de liens et de listes.
+Rapport de scan (build debug) : dans les commandes, toucher « Comparer le texte ». Le rapport du scan s’affiche maintenant **en premier** (16 lignes). **Appui long sur le même bouton : rapport complet copié.** Le coller tel quel ici, anonymisé si besoin. Sans lui, les cas d’ordre de lecture restent des hypothèses.
 
-1. Codex : refaire le test Grok de 03:20 (paragraphe après « Le site »). Attendu en 1.18.2 : paragraphe lu en entier. Joindre le rapport de scan, qu’il réussisse ou non.
-2. Codex : refaire un passage avec un lien dans la phrase (« notre article sur [lien] explique… ») et une liste à puces. Si l’ordre est encore faux, coller le rapport de scan de cet écran : il montre si le lien est un bloc séparé (N) placé après le paragraphe.
-3. Codex : juger le nouveau surlignage en lecture (voile léger + barre sous la ligne) sur fond clair et sombre.
-4. Codex : vérifications 1.18.1 encore ouvertes (Edge : doublons et libellés du navigateur ; images ; glissement en mode sélection).
+1. Codex : Manus, tableau à deux colonnes. Attendu en 1.18.3 : « Priorité » puis « Entreprise », puis chaque ligne de gauche à droite. Vitesse fixe pendant l’essai. Coller le rapport de scan.
+2. Codex : Manus, champ de saisie. Attendu : « Envoyer un message à Manus » n’est plus lu.
+3. Codex : cas Grok 1.18.1 précis (paragraphe après « Le site ») à rejouer, avec rapport de scan.
+4. Codex : glissement vertical en mode sélection (distance du doigt, sans saut) ; page avec images (descriptions non lues).
+5. Ouvert, non traité : la pilule de droite recouvre parfois des fins de lignes (mineur). Proposition à évaluer : l’ancrer dans la marge.
 
 ## Journal
+
+- 2026-12-18 Claude 1.18.3 (40) : ordre de lecture par rangées visuelles (cellules de hauteur proche qui se recouvrent lues de gauche à droite, même décalées de quelques pixels) dans les trois chemins (natif, OCR, fusion). Champ de saisie : un champ court qui affiche son texte indicatif est exclu (isShowingHintText), et les invites courtes de type « Envoyer un message à … » sont ignorées, OCR compris. Rapport de scan affiché en premier et sur 16 lignes. Lignes de tableau non entendues avant l’arrêt : pas de correctif sans rapport de scan (peut venir de l’ordre corrigé ici). Tests, compilation et lint OK. Vérifié sur téléphone : non.
+- 2026-12-18 Codex — capture 1.18.2 analysée, 448 contrôles Java réussis sur la révision 29dd4343. Documentation seule, aucun APK livré.
 
 - 2026-12-18 Claude 1.18.2 (39) : correction d’une régression de la 1.18.1, cause probable du défaut bloquant Grok de 03:20. La règle « conteneur » écartait un paragraphe natif dont l’OCR avait déjà retiré les lignes (lignes « possédées ») : il ne restait que des fragments. Le bloc natif n’est maintenant écarté que si l’OCR n’a gardé aucune de ses lignes. Surlignage en lecture : voile 16 % + barre sous les mots, texte à plein contraste. Rapport de scan copiable (build debug). Liens et listes : pas de correctif à l’aveugle, en attente du rapport de scan. Tests, compilation et lint OK. Vérifié sur téléphone : non.
 - 2026-12-18 Codex — analyse vidéo Grok 1.18.1, 445 contrôles Java réussis sur la branche de travail. Les cas terrain ci-dessus restent à couvrir. Documentation seule, aucun APK livré.

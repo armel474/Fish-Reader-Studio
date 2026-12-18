@@ -642,8 +642,7 @@ public class FishAccessibilityService extends AccessibilityService {
                     visual.removeAll(echoes);
                     visual.add(nativeBlock);
                 }
-                visual.sort(Comparator.comparingInt((ScreenBlock b)->b.bounds.top)
-                        .thenComparingInt(b->b.bounds.left));
+                sortForReading(visual);
                 callback.onCaptured(reflow(visual,dm.density));
             }
             public void onFailure(String message){
@@ -675,6 +674,8 @@ public class FishAccessibilityService extends AccessibilityService {
         if (role.endsWith("Button") && node.getChildCount()==0 && text.length() < 80 && shortControl) return true;
         String id = node.getViewIdResourceName() == null ? "" : node.getViewIdResourceName().toLowerCase(java.util.Locale.ROOT);
         if(ScreenPolicy.toolbar(role,id,bounds.height(),getResources().getDisplayMetrics().heightPixels)) return true;
+        // Modern toolkits report a composer placeholder as text while it shows its hint.
+        if (node.isShowingHintText() && shortControl) return true;
         boolean inputHint = node.getHintText() != null && node.getHintText().length() > 0;
         return node.isEditable() && shortControl && (inputHint || id.matches(".*(composer|message_input|chat_input|search|prompt).*"));
     }
@@ -865,8 +866,23 @@ public class FishAccessibilityService extends AccessibilityService {
                 lines.add(new SentenceMap.Box(cell.text,r.left,r.top,r.right,r.bottom));
         }
         applyGrid(result,lines,getResources().getDisplayMetrics().density);
-        result.sort(Comparator.comparingInt((ScreenBlock b)->b.bounds.top).thenComparingInt(b->b.bounds.left));
+        sortForReading(result);
         return result;
+    }
+
+    /** Top to bottom; cells sharing a visual row left to right (table headers, columns). */
+    static void sortForReading(List<ScreenBlock> blocks) {
+        int n=blocks.size();
+        int[] top=new int[n],bottom=new int[n],left=new int[n];
+        for(int i=0;i<n;i++){
+            Rect r=blocks.get(i).bounds;
+            top[i]=r.top; bottom[i]=r.bottom; left[i]=r.left;
+        }
+        int[] order=ScreenPolicy.readingOrder(top,bottom,left);
+        List<ScreenBlock> sorted=new ArrayList<>(n);
+        for(int i:order) sorted.add(blocks.get(i));
+        blocks.clear();
+        blocks.addAll(sorted);
     }
 
     public static String normalizeForDedup(String s) {
@@ -895,7 +911,7 @@ public class FishAccessibilityService extends AccessibilityService {
             return true;
         }
         String t = text.trim();
-        if (ScreenPolicy.promotion(t)) return true;
+        if (ScreenPolicy.promotion(t) || ScreenPolicy.composerPrompt(t)) return true;
         if (FrenchPronunciation.standalone(t)) return false;
         if (t.length() < 6) {
             return true;
