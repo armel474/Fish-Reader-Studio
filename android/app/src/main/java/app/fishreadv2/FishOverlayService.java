@@ -146,6 +146,8 @@ public class FishOverlayService extends Service {
             }
             public void next() { if (voiceEngine.getTotalSentences() > 0) voiceEngine.nextSentence(); }
             public void previous() { if (voiceEngine.getTotalSentences() > 0) voiceEngine.previousSentence(); }
+            public void close() { endSession(); }
+            public void hidden() { showMediaNotice(false); }
         });
         FishAccessibilityService.setScreenListener(this::onScreenChanged);
         startForegroundSafe();
@@ -257,6 +259,8 @@ public class FishOverlayService extends Service {
     }
 
     private void showMediaNotice(boolean media) {
+        // A long-paused reading hid its player; only playing again brings it back.
+        if (media && screenMedia != null && !screenMedia.active()) media = false;
         if (media == mediaNotice || destroyed) return;
         mediaNotice = media;
         try {
