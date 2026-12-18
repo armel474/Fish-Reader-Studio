@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
         scroll.addView(root);
 
         TextView badge = new TextView(this);
-        badge.setText("FISH READER ANDROID · v2.4 PILULE VERTICALE & SCAN DIRECT");
+        badge.setText("FISH READER · v1.3");
         badge.setTextColor(Color.parseColor("#1E4D3B"));
         badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.0f);
         badge.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
@@ -83,12 +83,13 @@ public class MainActivity extends Activity {
 
         TextView subtitle = new TextView(this);
         subtitle.setText(
-                "1. Petit rond discret au repos sur le bord de l’écran.\n" +
-                "2. Touchez le rond : scan rapide (450 ms) et cadres cliquables sur chaque paragraphe du post.\n" +
-                "3. Touchez un paragraphe : surbrillance directe sur l’écran et repli automatique en petite pilule verticale (◉ Pause + ⋯ Réglages)."
+                "3 façons de lire :\n\n" +
+                "1. Touchez la bulle, puis le paragraphe où commencer. Glissez pour défiler : les cadres se mettent à jour. La phrase lue est surlignée et suit le défilement.\n\n" +
+                "2. Sélectionnez un texte dans n’importe quelle appli, puis « Lire avec Fish Reader » dans le menu (⋮ si besoin). C’est le plus fiable.\n\n" +
+                "3. Copiez un texte, puis ⋯ › « Lire le texte copié » dans la bulle."
         );
         subtitle.setTextColor(Color.parseColor("#57524A"));
-        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.0f);
+        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.0f);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -141,7 +142,7 @@ public class MainActivity extends Activity {
         ((LinearLayout.LayoutParams) voiceCard.getLayoutParams()).topMargin = dp(14);
 
         TextView voiceTitle = new TextView(this);
-        voiceTitle.setText("4 Voix stockées (Constance verrouillée : Clara, Thomas, Nicolas, Emma)");
+        voiceTitle.setText("Voix et vitesse");
         voiceTitle.setTextColor(Color.parseColor("#181512"));
         voiceTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.0f);
         voiceTitle.setTypeface(Typeface.SERIF, Typeface.BOLD);
@@ -276,7 +277,7 @@ public class MainActivity extends Activity {
         int wpm = this.voiceEngine.getCurrentWpm();
         if (this.wpmValueView != null) {
             this.wpmValueView.setText(
-                    "Débit actif : " + wpm + " mots/min (" + mult + "×) · Hauteur tonale naturelle verrouillée"
+                    "Vitesse : " + mult + "× (≈ " + wpm + " mots/min)"
             );
         }
     }
@@ -300,7 +301,7 @@ public class MainActivity extends Activity {
 
     private TextView createActionRowButton(String label, boolean primary, View.OnClickListener listener) {
         TextView btn = new TextView(this);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.0f);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.0f);
         btn.setTypeface(Typeface.DEFAULT_BOLD);
         btn.setPadding(dp(14), dp(12), dp(14), dp(12));
         btn.setLayoutParams(new LinearLayout.LayoutParams(

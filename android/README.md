@@ -1,4 +1,13 @@
-# Fish Reader Android (`app.fishreadv2` — v1.2.0 / versionCode 12)
+# Fish Reader Android (`app.fishreadv2` — v1.3.0 / versionCode 13)
+
+## Nouveautés v1.3 (lisibilité, scan, sélection, défilement)
+
+- **Scan** : seul le texte réellement visible est retenu ; dans un navigateur, seule la page web est lue (plus la barre d'onglets) ; un nœud n'est plus relu via ses enfants (fin des répétitions) ; les liens et mots en gras sont fusionnés dans leur phrase (fin des mots sautés).
+- **Lisibilité** : plus de pastilles numérotées ni de fond vert opaque ; cadres fins, bandeau en bas, panneau de réglages en 13–14 sp.
+- **Surbrillance** : surligneur jaune translucide sur la phrase lue (position exacte des caractères quand l'appli la fournit, sinon le paragraphe), qui suit le défilement.
+- **Défilement** : la couche de surbrillance est une fenêtre d'accessibilité « de confiance » (Android 12+ ne bloque plus les gestes) ; en mode choix, glisser fait défiler l'appli et met les cadres à jour.
+- **Sélection de texte** : « Lire avec Fish Reader » dans le menu de sélection ; « Lire le texte copié » passe par une activité transparente (presse-papiers fiable sur Android 10+).
+
 
 Ce dossier contient le projet Android complet (sources Java, `AndroidManifest.xml`, ressources XML et configuration Gradle) correspondant exactement au binaire `public/FishReader-v1.2.apk`.
 
@@ -102,7 +111,8 @@ javac -source 1.8 -target 1.8 -encoding UTF-8 \
   app/src/main/java/app/fishreadv2/FishAccessibilityService.java \
   app/src/main/java/app/fishreadv2/FishVoiceEngine.java \
   app/src/main/java/app/fishreadv2/FishOverlayService.java \
-  app/src/main/java/app/fishreadv2/MainActivity.java
+  app/src/main/java/app/fishreadv2/MainActivity.java \\
+  app/src/main/java/app/fishreadv2/ReadTextActivity.java
 
 # 4. Convertir les classes .class en classes.dex avec D8
 "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --min-api 26 \

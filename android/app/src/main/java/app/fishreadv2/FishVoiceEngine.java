@@ -71,6 +71,7 @@ public class FishVoiceEngine {
     private final Map<String, Voice> lockedAndroidVoices = new HashMap<>();
     private String[] sentences = new String[0];
     private int[] sentenceParagraphIndices = new int[0];
+    private int[] sentenceLocalIndices = new int[0];
     private int currentIndex = 0;
     private volatile boolean isPlaying = false;
     private volatile boolean isLoading = false;
@@ -425,6 +426,7 @@ public class FishVoiceEngine {
         int safeStartPara = Math.max(0, Math.min(startParagraphIndex, blocks.size() - 1));
         List<String> flatSentences = new ArrayList<>();
         List<Integer> flatParaIndices = new ArrayList<>();
+        List<Integer> flatLocal = new ArrayList<>();
         int startSentenceIdx = 0;
 
         for (int p = 0; p < blocks.size(); p++) {
@@ -441,6 +443,7 @@ public class FishVoiceEngine {
                 if (line != null && !line.trim().isEmpty()) {
                     flatSentences.add(line.trim());
                     flatParaIndices.add(p);
+                    flatLocal.add(s);
                 }
             }
         }
@@ -458,6 +461,7 @@ public class FishVoiceEngine {
             for (int i = 0; i < flatParaIndices.size(); i++) {
                 this.sentenceParagraphIndices[i] = flatParaIndices.get(i);
             }
+            this.sentenceLocalIndices = toIntArray(flatLocal);
             this.currentIndex = Math.max(0, Math.min(startSentenceIdx, this.sentences.length - 1));
             this.isPlaying = true;
             this.isLoading = false;
@@ -476,6 +480,7 @@ public class FishVoiceEngine {
         String[] paragraphs = effective.split("\\n\\s*\\n|\\n");
         List<String> flatSentences = new ArrayList<>();
         List<Integer> flatParaIndices = new ArrayList<>();
+        List<Integer> flatLocal = new ArrayList<>();
         int pIdx = 0;
         for (String para : paragraphs) {
             String trimmed = para.trim();
@@ -484,6 +489,7 @@ public class FishVoiceEngine {
                 for (int i = 0; i < sents.size(); i++) {
                     flatSentences.add(sents.get(i));
                     flatParaIndices.add(pIdx);
+                    flatLocal.add(i);
                 }
                 pIdx++;
             }
@@ -491,6 +497,7 @@ public class FishVoiceEngine {
         if (flatSentences.isEmpty()) {
             flatSentences.add(effective);
             flatParaIndices.add(0);
+            flatLocal.add(0);
         }
         this.playbackGeneration++;
         if (this.systemTts != null) {
@@ -504,10 +511,27 @@ public class FishVoiceEngine {
         for (int i = 0; i < flatParaIndices.size(); i++) {
             this.sentenceParagraphIndices[i] = flatParaIndices.get(i);
         }
+        this.sentenceLocalIndices = toIntArray(flatLocal);
         this.currentIndex = 0;
         this.isPlaying = true;
         this.isLoading = false;
         speakCurrentSentence();
+    }
+
+    private static int[] toIntArray(List<Integer> list) {
+        int[] out = new int[list.size()];
+        for (int i = 0; i < list.size(); i++) {
+            out[i] = list.get(i);
+        }
+        return out;
+    }
+
+    /** Index de la phrase en cours dans son paragraphe (pour la surbrillance phrase par phrase). */
+    public int getCurrentSentenceLocalIndex() {
+        if (this.currentIndex < 0 || this.currentIndex >= this.sentenceLocalIndices.length) {
+            return -1;
+        }
+        return this.sentenceLocalIndices[this.currentIndex];
     }
 
     public void togglePlayPause() {
@@ -554,6 +578,7 @@ public class FishVoiceEngine {
         this.currentIndex = 0;
         this.sentences = new String[0];
         this.sentenceParagraphIndices = new int[0];
+        this.sentenceLocalIndices = new int[0];
         if (this.systemTts != null) {
             try {
                 this.systemTts.stop();
@@ -605,10 +630,8 @@ public class FishVoiceEngine {
                 }, delayMs);
                 return;
             }
-            this.isPlaying = false;
-            this.isLoading = false;
-            this.currentIndex = 0;
-            notifyState();
+            // Fin de lecture : on libère tout (la bulle revient au petit rond, la surbrillance disparaît).
+            stopAndClear();
         }
     }
 
