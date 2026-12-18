@@ -397,8 +397,13 @@ public class FishAccessibilityService extends AccessibilityService {
             }
             if(systemPanelVisible() || !scope.equals(getDocumentScope())) return Request.REFUSED;
             if(best!=null){
-                if(!gestureOnly && offers(best,direction) && best.performAction(direction.getId())) return Request.NATIVE;
-                if(!gestureOnly && (offers(best,generic) || best.isScrollable()) && best.performAction(generic.getId())) return Request.NATIVE;
+                // Public API 35 key, kept literal for the API 34 compile target.
+                // Older renderers can ignore this hint. Always verify the result.
+                android.os.Bundle amount=new android.os.Bundle();
+                if(android.os.Build.VERSION.SDK_INT>=35)
+                    amount.putFloat("android.view.accessibility.action.ARGUMENT_SCROLL_AMOUNT_FLOAT",.60f);
+                if(!gestureOnly && offers(best,direction) && best.performAction(direction.getId(),amount)) return Request.NATIVE;
+                if(!gestureOnly && (offers(best,generic) || best.isScrollable()) && best.performAction(generic.getId(),amount)) return Request.NATIVE;
                 best.getBoundsInScreen(r);
                 if(!r.intersect(window)) return Request.REFUSED;
             } else {

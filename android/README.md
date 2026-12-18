@@ -40,7 +40,7 @@ Pendant la lecture, ↑ remonte sans ouvrir la sélection et repasse en mode ass
 - Écran visible conserve la lecture chargée. Un appui explicite sur ↓ pendant la lecture active le suivi pour la session.
 - Suivi manuel et défilement assisté recherchent la suite après le déplacement.
 - Lecture automatique cherche la suite à trois phrases de la fin, dans le texte accessible puis par défilement Android. Maintenir ↓ pendant la lecture pour activer ou désactiver ce mode.
-- Le déplacement Android dépend de l’application. Avec le glissement de secours activé, un refus ou une immobilité confirmée permet un seul geste de 60 % de la zone utilisable. Aucun second geste en cas de déplacement incertain.
+- Dès Android 15, Vespr Vox demande un déplacement de 60 % aux applications compatibles. La distance réelle dépend de l’application. Avec le glissement de secours activé, un refus ou une immobilité confirmée permet un seul geste de 60 % de la zone utilisable. Aucun second geste en cas de déplacement incertain.
 - Un raccord ambigu coupe les avances automatiques et laisse finir le texte chargé. Une phrase visible peut retrouver sa surbrillance sans être ajoutée une seconde fois. Une fenêtre sans identifiant permet un scan ponctuel, sans déplacement piloté.
 - Réglages → Diagnostic de lecture active un historique local de 64 événements en mémoire. Les mesures distinguent scan, déplacement, raccord, synthèse, attente de page et tampon vide. Aucune image, phrase ou identité d’application ne figure dans ce diagnostic.
 

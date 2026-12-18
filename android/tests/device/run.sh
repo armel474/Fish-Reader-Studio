@@ -33,14 +33,16 @@ await_log 'audio true'
 sleep 1
 check_step(){
   logs
+  await_log "$1 "
+  read -r tx ty < <(logs | awk -v key="$1" '$(NF-2)==key{x=$(NF-1); y=$NF} END{print x,y}' | tr -d '\r')
   adb logcat -c
-  adb shell input tap 653 "$1"
+  adb shell input tap "$tx" "$ty"
   await_log "$2"
   await_log 'settled playing=true'
   if logs | grep -Eq 'UI 1|audio false|FATAL EXCEPTION'; then exit 1; fi
 }
-check_step 1245 STATIONARY
-check_step 1335 JOIN
-check_step 1245 BACK
+check_step UP STATIONARY
+check_step DOWN JOIN
+check_step UP BACK
 await_log 'located '
 echo 'Android overlay and real accessibility scroll passed with simulated speech'

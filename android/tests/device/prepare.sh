@@ -18,8 +18,16 @@ edit(Path("app/build.gradle"),'".preview"','".devicecheck"')
 edit(j/'MainActivity.java','if(savedInstanceState==null)handleIncomingShareOrProcessText(getIntent());','startFloatingBubbleNow(false);')
 edit(j/'VoicePacks.java','return VoiceFiles.ready(dir(c),pocket);','return true;')
 p=j/'LocalNarrator.java'
-edit(p,'GeneratedAudio raw = synthesize(voice,text,token);','GeneratedAudio raw = new GeneratedAudio(new float[240000],24000);')
+edit(p,'boolean pocket=voice.startsWith("pocket-");','if(token==generation) return new GeneratedAudio(new float[240000],24000); boolean pocket=voice.startsWith("pocket-");')
 edit(j/'ReaderMetrics.java','if(!enabled)return;', 'android.util.Log.i("VesprDevice",event.name()+" "+value); if(!enabled)return;')
+edit(j/'AdvanceButton.java','down.setEnabled(!busy);',"""down.setEnabled(!busy);
+        if(!busy)postDelayed(()->{
+            for(ImageView icon:new ImageView[]{up,down}){
+                int[] xy=new int[2];
+                getLocationOnScreen(xy);
+                if(isAttachedToWindow()) android.util.Log.i("VesprDevice",(icon==up?"UP ":"DOWN ")+(xy[0]+getWidth()/2)+" "+(xy[1]+icon.getTop()+icon.getHeight()/2));
+            }
+        },150);""")
 edit(j/'FishOverlayService.java','currentUiState = state;', 'currentUiState = state; android.util.Log.i("VesprDevice","UI "+state);')
 edit(j/'FishOverlayService.java','if(follow.waiting()) isPlaying=true;', 'android.util.Log.i("VesprDevice","audio "+isPlaying+" count "+totalSents); if(follow.waiting()) isPlaying=true;')
 edit(j/'FishOverlayService.java','activeSentence=local;', 'activeSentence=local; android.util.Log.i("VesprDevice","located "+local);')
